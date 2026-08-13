@@ -25,7 +25,6 @@ import org.loculus.backend.metrics.SUBMIT_ENDPOINT
 import org.loculus.backend.metrics.SubmissionMetrics
 import org.loculus.backend.metrics.VALIDATE_CONSENSUS_SEQUENCES_PHASE
 import org.loculus.backend.metrics.VALIDATE_FILE_MAPPING_PHASE
-import org.loculus.backend.metrics.VALIDATE_UPLOAD_PHASE
 import org.loculus.backend.service.files.FilesDatabaseService
 import org.loculus.backend.service.submission.CompressionAlgorithm
 import org.loculus.backend.service.submission.SubmissionIdFilesMappingPreconditionValidator
