@@ -156,14 +156,6 @@ class UploadDatabaseService(
         )
     }
 
-    fun getMetadataUploadSubmissionIds(uploadId: String): List<SubmissionId> = MetadataUploadAuxTable
-        .select(
-            uploadIdColumn,
-            submissionIdColumn,
-        )
-        .where { uploadIdColumn eq uploadId }
-        .map { it[submissionIdColumn] }
-
     fun getFilesForUpload(uploadId: String): SubmissionIdFilesMap = MetadataUploadAuxTable
         .select(
             submissionIdColumn,

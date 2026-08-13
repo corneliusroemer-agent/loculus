@@ -19,7 +19,6 @@ import org.loculus.backend.metrics.CLEANUP_UPLOAD_DATA_PHASE
 import org.loculus.backend.metrics.COPY_TO_AUX_TABLE_PHASE
 import org.loculus.backend.metrics.GENERATE_ACCESSIONS_PHASE
 import org.loculus.backend.metrics.INSERT_SEQUENCE_ENTRIES_PHASE
-import org.loculus.backend.metrics.LOAD_METADATA_SUBMISSION_IDS_PHASE
 import org.loculus.backend.metrics.REVISE_ENDPOINT
 import org.loculus.backend.metrics.SUBMIT_ENDPOINT
 import org.loculus.backend.metrics.SubmissionMetrics
@@ -138,10 +137,6 @@ class SubmitModel(
                 )
             }
 
-            val metadataSubmissionIds =
-                submissionMetrics.timeWritePhase(endpoint, organism, LOAD_METADATA_SUBMISSION_IDS_PHASE) {
-                    uploadDatabaseService.getMetadataUploadSubmissionIds(uploadId).toSet()
-                }
             if (requiresConsensusSequenceFile(submissionParams.organism)) {
                 submissionMetrics.timeWritePhase(endpoint, organism, VALIDATE_CONSENSUS_SEQUENCES_PHASE) {
                     log.debug { "Validating submission with uploadId $uploadId" }
