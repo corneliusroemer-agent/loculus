@@ -1,4 +1,5 @@
-import { test as base, ConsoleMessage, expect } from '@playwright/test';
+import { ConsoleMessage, expect } from '@playwright/test';
+import { test as base } from './server-request-ids.fixture';
 
 export const test = base.extend({
     page: async ({ page, browserName }, use) => {
