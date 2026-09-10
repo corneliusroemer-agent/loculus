@@ -152,6 +152,19 @@ describe('SearchFullUI', () => {
         expect(screen.getByText(/Search returned 2 sequences/i)).toBeInTheDocument();
     });
 
+    it('says the count is unavailable instead of showing a number when the count request fails', () => {
+        mockUseAggregated.mockReturnValue({
+            data: undefined,
+            isPending: false,
+            error: { message: 'LAPIS is down', response: { status: 500 } },
+            isError: true,
+            mutate: vi.fn(),
+        });
+        renderSearchFullUI();
+        expect(screen.getByText('Sequence count currently unavailable')).toBeInTheDocument();
+        expect(screen.queryByText(/Search returned \d+ sequence/i)).not.toBeInTheDocument();
+    });
+
     it('displays sequences data correctly', async () => {
         renderSearchFullUI();
 

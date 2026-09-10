@@ -1,5 +1,6 @@
 ---
 import SubmissionPageWrapper from '../../../../components/Submission/SubmissionPageWrapper.astro';
+import { CountUnavailable } from '../../../../components/common/CountUnavailable';
 import { routes } from '../../../../routes/routes';
 import { createBackendClient } from '../../../../services/backendClientFactory';
 import { getAccessToken } from '../../../../utils/getAccessToken';
@@ -15,7 +16,11 @@ const accessToken = getAccessToken(session)!;
 
 const groupsResult = await getGroupsAndCurrentGroup(Astro.params, Astro.locals.session);
 
-async function getSequenceCounts(organism: string, groupId: number) {
+// null means the counts could not be fetched, which must not be shown as a number
+async function getSequenceCounts(
+    organism: string,
+    groupId: number,
+): Promise<{ othersTotal: number | null; approvedTotal: number | null }> {
     const backendClient = createBackendClient();
     try {
         const response = await backendClient.getSequences(accessToken, organism, {
@@ -36,7 +41,7 @@ async function getSequenceCounts(organism: string, groupId: number) {
         const approvedTotal = APPROVED_FOR_RELEASE || 0;
         return { othersTotal, approvedTotal };
     } catch (_) {
-        return { othersTotal: -1, approvedTotal: -1 };
+        return { othersTotal: null, approvedTotal: null };
     }
 }
 ---
@@ -91,7 +96,12 @@ async function getSequenceCounts(organism: string, groupId: number) {
                                     {option.title}
                                 </h3>
                                 <p class='text-gray-700 text-sm'>{option.description}</p>
-                                {option.count !== undefined && option.count > 0 && (
+                                {option.count === null && option.countType !== undefined && (
+                                    <p class='text-sm mt-2'>
+                                        <CountUnavailable text='Sequence count currently unavailable' />
+                                    </p>
+                                )}
+                                {option.count !== undefined && option.count !== null && option.count > 0 && (
                                     <p class={`text-sm mt-2 ${option.countClass || ''}`}>
                                         {option.count} sequences{' '}
                                         {option.countType !== undefined ? option.countType : ''}
