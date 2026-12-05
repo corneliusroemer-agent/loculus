@@ -1,8 +1,11 @@
+import { gzipSync } from 'node:zlib';
+
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { err, ok } from 'neverthrow';
 import { useEffect, useState, type ComponentProps } from 'react';
-import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { toast } from 'react-toastify';
+import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest';
 
 import { FolderUploadComponent } from './FolderUploadComponent';
 import { type FileMapping } from './fileMapping';
@@ -299,6 +302,82 @@ describe('FolderUploadComponent', () => {
             expect(mockOnError).toHaveBeenCalledWith(expect.stringContaining('File'));
             expect(mockOnError).toHaveBeenCalledWith(expect.stringContaining('may not contain whitespace'));
             expect(mockRequestMultipartUpload).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('raw reads checks at file pick', () => {
+        afterEach(() => vi.restoreAllMocks());
+
+        const rawReadsProps = { ...defaultProps, fileCategory: { name: 'rawReads', displayName: 'Raw reads' } };
+        const fastq = '@read1\nACGT\n+\nIIII\n';
+        const pick = (content: BlobPart, name: string) => {
+            const file = new File([content], name);
+            Object.defineProperty(file, 'webkitRelativePath', { value: '', writable: false });
+            return file;
+        };
+
+        it('warns about a double-gzipped FASTQ but still uploads it', async () => {
+            const warn = vi.spyOn(toast, 'warn');
+            mockRequestMultipartUpload.mockReturnValue(ok([{ fileId: 'file-1', urls: ['http://test.com/url1'] }]));
+            render(<FolderUploadComponentWithState {...rawReadsProps} />);
+
+            await userEvent.upload(
+                screen.getByTestId('add_rawReads'),
+                pick(gzipSync(gzipSync(fastq)), 'reads.fastq.gz'),
+            );
+
+            await waitFor(() =>
+                expect(warn).toHaveBeenCalledWith(
+                    expect.stringContaining('reads.fastq.gz is gzip-compressed twice'),
+                    expect.anything(),
+                ),
+            );
+            expect(mockRequestMultipartUpload).toHaveBeenCalled();
+        });
+
+        it('names files by their path in the folder and replaces the warning on the next pick', async () => {
+            const warn = vi.spyOn(toast, 'warn');
+            const update = vi.spyOn(toast, 'update');
+            vi.spyOn(toast, 'isActive').mockReturnValueOnce(false).mockReturnValue(true);
+            mockRequestMultipartUpload.mockReturnValue(ok([{ fileId: 'file-1', urls: ['http://test.com/url1'] }]));
+            render(<FolderUploadComponentWithState {...rawReadsProps} />);
+
+            const inFolder = (content: BlobPart, path: string) => {
+                const file = new File([content], path.split('/').pop()!);
+                Object.defineProperty(file, 'webkitRelativePath', { value: path, writable: false });
+                return file;
+            };
+            await userEvent.upload(screen.getByTestId('rawReads'), [
+                inFolder(gzipSync(fastq), 'upload/sub1/reads.fastq.gz'),
+                inFolder(gzipSync(gzipSync(fastq)), 'upload/sub2/reads.fastq.gz'),
+            ]);
+            await waitFor(() =>
+                expect(warn).toHaveBeenCalledWith(
+                    expect.stringContaining('sub2/reads.fastq.gz is gzip-compressed twice'),
+                    expect.objectContaining({ toastId: 'raw-reads-file-check', closeButton: true }),
+                ),
+            );
+            expect(warn.mock.calls[0][0]).not.toContain('sub1/');
+
+            await waitFor(() => expect(screen.getByTestId('add_rawReads')).toBeInTheDocument());
+            await userEvent.upload(screen.getByTestId('add_rawReads'), pick(fastq, 'more.fastq'));
+            await waitFor(() =>
+                expect(update).toHaveBeenCalledWith('raw-reads-file-check', {
+                    render: expect.stringContaining('more.fastq is not compressed') as unknown,
+                }),
+            );
+            expect(warn).toHaveBeenCalledTimes(1);
+        });
+
+        it('does not check files of other categories', async () => {
+            const warn = vi.spyOn(toast, 'warn');
+            mockRequestMultipartUpload.mockReturnValue(ok([{ fileId: 'file-1', urls: ['http://test.com/url1'] }]));
+            render(<FolderUploadComponentWithState {...defaultProps} />);
+
+            await userEvent.upload(screen.getByTestId('add_extraFiles'), pick(fastq, 'reads.fastq'));
+
+            await waitFor(() => expect(mockRequestMultipartUpload).toHaveBeenCalled());
+            expect(warn).not.toHaveBeenCalled();
         });
     });
 

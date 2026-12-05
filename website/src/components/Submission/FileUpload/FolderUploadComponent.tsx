@@ -11,6 +11,7 @@ import type {
     Uploaded,
     UploadStatus,
 } from './fileUpload';
+import { checkRawReadsFiles, RAW_READS_FILE_CATEGORY, type PickedRawReadsFile } from './rawReadsFileCheck';
 import useClientFlag from '../../../hooks/isClient';
 import { BackendClient } from '../../../services/backendClient';
 import { type FileCategory, type FileSharingConfig } from '../../../types/config';
@@ -22,6 +23,8 @@ import type { InputMode } from '../FormOrUploadWrapper';
 import LucideFile from '~icons/lucide/file';
 import LucideFolderUp from '~icons/lucide/folder-up';
 import LucideLoader from '~icons/lucide/loader';
+
+const RAW_READS_WARNING_TOAST_ID = 'raw-reads-file-check';
 
 type FolderUploadComponentProps = {
     fileCategory: FileCategory;
@@ -97,6 +100,23 @@ export const FolderUploadComponent: FC<FolderUploadComponentProps> = ({
     const [isDragging, setIsDragging] = useState(false);
 
     const backendClient = new BackendClient(clientConfig.backendUrl);
+
+    const warnAboutRawReadsFiles = async (files: PickedRawReadsFile[]) => {
+        if (fileCategory.name !== RAW_READS_FILE_CATEGORY) return;
+        const problems = await checkRawReadsFiles(files);
+        if (problems.length === 0) return;
+        const message = `These files will be rejected after submission: ${problems.join(' ')}`;
+        if (toast.isActive(RAW_READS_WARNING_TOAST_ID)) {
+            toast.update(RAW_READS_WARNING_TOAST_ID, { render: message });
+        } else {
+            toast.warn(message, {
+                toastId: RAW_READS_WARNING_TOAST_ID,
+                position: 'top-center',
+                autoClose: false,
+                closeButton: true,
+            });
+        }
+    };
 
     function updatePartProgress(fileId: string, uploadedParts: number, totalParts: number) {
         setFileUploadState((state) => {
@@ -236,6 +256,12 @@ export const FolderUploadComponent: FC<FolderUploadComponentProps> = ({
                 onError(error);
                 return;
             }
+            void warnAboutRawReadsFiles(
+                filesArray.map((file) => ({
+                    file,
+                    displayName: file.webkitRelativePath.split('/').slice(1).join('/'),
+                })),
+            );
 
             setFileUploadState({
                 type: 'awaitingUrls',
@@ -278,6 +304,7 @@ export const FolderUploadComponent: FC<FolderUploadComponentProps> = ({
                 onError(error);
                 return;
             }
+            void warnAboutRawReadsFiles(filesArray.map((file) => ({ file, displayName: file.name })));
 
             const awaiting: Awaiting[] = filesArray.map((f) => ({
                 type: 'awaiting',
