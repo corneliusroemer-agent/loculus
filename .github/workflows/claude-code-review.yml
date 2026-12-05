@@ -56,6 +56,7 @@ jobs:
       - uses: astral-sh/setup-uv@v7
 
       - name: Review
+        id: review
         uses: anthropics/claude-code-action@v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
@@ -73,3 +74,20 @@ jobs:
             --max-turns 40
             --dangerously-skip-permissions
             --disallowedTools "Bash(gh pr merge:*)" "Bash(gh pr review:*)" "Bash(gh pr close:*)" "Bash(gh pr edit:*)" "Bash(gh pr ready:*)" "Bash(git push:*)"
+
+      - name: Report usage
+        if: always() && steps.review.outputs.execution_file != ''
+        env:
+          EXECUTION_FILE: ${{ steps.review.outputs.execution_file }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          jq --arg pr "$PR" '[.[] | select(.type == "result")] | last | {pr: ($pr | tonumber), num_turns, duration_ms, total_cost_usd, usage, modelUsage, permission_denials: (.permission_denials | length), subtype}' "$EXECUTION_FILE" > review-usage.json
+          jq -r '"### Claude review usage\n\n| PR | turns | minutes | cost (USD, list price) | input tokens | cache read | cache write | output tokens |\n|---|---|---|---|---|---|---|---|\n| #\(.pr) | \(.num_turns) | \(.duration_ms / 60000 * 10 | round / 10) | \(.total_cost_usd * 100 | round / 100) | \(.usage.input_tokens) | \(.usage.cache_read_input_tokens) | \(.usage.cache_creation_input_tokens) | \(.usage.output_tokens) |"' review-usage.json >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload usage
+        if: always() && steps.review.outputs.execution_file != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: claude-review-usage-${{ github.event.pull_request.number }}-${{ github.run_attempt }}
+          path: review-usage.json
+          if-no-files-found: ignore
