@@ -83,7 +83,7 @@ class LapisResponseCacheTest {
         val provider = object : OrganismIndexProvider {
             override fun get(organism: String): OrganismIndex = index
         }
-        val controller = LapisQueryController(schemas, provider, DefaultQueryRequestParser(), store, cache)
+        val controller = LapisQueryController(schemas, provider, store, cache)
         controller.clock = Clock.fixed(Instant.parse("2026-09-28T12:00:00Z"), ZoneOffset.UTC)
         // what RequestIdFilter does in the backend
         val requestIds = Filter { request, response, chain ->
@@ -280,7 +280,6 @@ class LapisResponseCacheTest {
             object : OrganismIndexProvider {
                 override fun get(organism: String): OrganismIndex = bigIndex
             },
-            DefaultQueryRequestParser(),
             store,
             cache,
         )
