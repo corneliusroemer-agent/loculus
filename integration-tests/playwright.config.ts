@@ -16,6 +16,17 @@ const firefoxCrashRetries = process.env.CI ? 1 : 0;
 /**
  * See https://playwright.dev/docs/test-configuration.
  */
+/**
+ * Identify test traffic in Loculus request and usage logs (see the "Client identification" docs page).
+ * Only the User-Agent is tagged: an extra header on browser requests would make every cross-origin
+ * call to LAPIS and the backend need a CORS preflight.
+ */
+const loculusClient = `playwright/${(process.env.GITHUB_SHA ?? 'local').slice(0, 12)}`;
+const tagged = <T extends { userAgent?: string }>(device: T): T => ({
+    ...device,
+    userAgent: `${device.userAgent ?? ''} (loculus-client: ${loculusClient})`.trim(),
+});
+
 const config = {
     testDir: './tests',
     /* Timeout for each test in milliseconds */
@@ -45,19 +56,19 @@ const config = {
         // Dependent project setup
         {
             name: readonlySetupName,
-            use: { ...devices['Desktop Chrome'] },
+            use: { ...tagged(devices['Desktop Chrome']) },
             testMatch: /readonly\.setup\.ts/,
         },
         {
             name: 'chromium-with-dep',
-            use: { ...devices['Desktop Chrome'] },
+            use: { ...tagged(devices['Desktop Chrome']) },
             dependencies: [readonlySetupName],
             testMatch: /.*\.dependent\.spec\.ts/,
         },
         {
             name: 'firefox-with-dep',
             use: {
-                ...devices['Desktop Firefox'],
+                ...tagged(devices['Desktop Firefox']),
             },
             retries: firefoxCrashRetries,
             dependencies: [readonlySetupName],
@@ -66,13 +77,13 @@ const config = {
 
         {
             name: 'chromium-without-dep',
-            use: { ...devices['Desktop Chrome'] },
+            use: { ...tagged(devices['Desktop Chrome']) },
             testMatch: /^(?!.*\.dependent\.spec\.ts$).*\.spec\.ts$/,
             testIgnore: /.*\/cli\/.*\.spec\.ts$/,
         },
         {
             name: 'firefox-without-dep',
-            use: { ...devices['Desktop Firefox'] },
+            use: { ...tagged(devices['Desktop Firefox']) },
             retries: firefoxCrashRetries,
             testMatch: /^(?!.*\.dependent\.spec\.ts$).*\.spec\.ts$/,
             testIgnore: /.*\/cli\/.*\.spec\.ts$/,
@@ -81,7 +92,7 @@ const config = {
         // CLI tests - still need browser for user setup
         {
             name: 'cli-tests',
-            use: { ...devices['Desktop Chrome'] },
+            use: { ...tagged(devices['Desktop Chrome']) },
             testMatch: /.*\/cli\/.*\.spec\.ts$/,
         },
     ],

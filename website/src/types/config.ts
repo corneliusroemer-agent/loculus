@@ -299,6 +299,7 @@ export const websiteConfig = z.object({
     enableDataUseTerms: z.boolean(),
     fileSharing: fileSharingConfig.optional(),
     readOnlyMode: z.boolean().default(false),
+    enableUsageEvents: z.boolean().default(false),
     dataUseTermsAgreementHTML: z.string().optional(),
     sequenceFlagging: sequenceFlaggingConfig.optional(),
     dateFieldForGroupGraph: z.string().nullable(),

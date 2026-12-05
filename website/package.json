@@ -22,6 +22,8 @@
         "@astrojs/mdx": "^8.1.6",
         "@astrojs/node": "^11.1.14",
         "@emotion/react": "^11.14.0",
+        "@grafana/faro-web-sdk": "^2.16.0",
+        "@grafana/faro-web-tracing": "^2.16.0",
         "@headlessui/react": "^2.2.10",
         "@lokalise/xlsx": "^0.20.3",
         "@mui/material": "~5.14.20",

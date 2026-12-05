@@ -45,6 +45,7 @@ website:
     enableLoginNavigationItem: true
     enableSubmissionNavigationItem: true
     enableSubmissionPages: true
+    enableUsageEvents: false
 siloImport:
   siloTimeoutSeconds: 3600
   hardRefreshIntervalSeconds: 3600

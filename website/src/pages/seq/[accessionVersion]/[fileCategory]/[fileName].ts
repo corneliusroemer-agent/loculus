@@ -4,6 +4,7 @@ import { getRuntimeConfig } from '../../../../config';
 import { createAuthorizationHeader } from '../../../../utils/createAuthorizationHeader';
 import { parseAccessionVersionFromString } from '../../../../utils/extractAccessionVersion';
 import { getAccessToken } from '../../../../utils/getAccessToken';
+import { LOCULUS_CLIENT_HEADER, websiteServerClientToken } from '../../../../utils/loculusClient';
 
 // Allow requests from any origin
 // Same as the backend allows on /files/get, which this route proxies
@@ -24,7 +25,7 @@ async function proxyToBackend({ params, locals }: Parameters<APIRoute>[0], metho
     const response = await fetch(backendUrl, {
         method,
         redirect: 'manual',
-        headers: createAuthorizationHeader(accessToken),
+        headers: { ...createAuthorizationHeader(accessToken), [LOCULUS_CLIENT_HEADER]: websiteServerClientToken() },
     });
 
     if (response.status === 307 || response.status === 302) {
