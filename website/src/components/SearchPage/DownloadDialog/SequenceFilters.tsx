@@ -1,5 +1,6 @@
 import { type FieldValues } from '../../../types/config.ts';
 import type { ReferenceGenomesInfo } from '../../../types/referencesGenomes.ts';
+import { parseAccessionList } from '../../../utils/accessionList.ts';
 import { intoMutationSearchParams } from '../../../utils/mutation.ts';
 import { getReferenceIdentifier } from '../../../utils/referenceSelection.ts';
 import { MetadataFilterSchema, MUTATION_KEY, NULL_QUERY_VALUE } from '../../../utils/search.ts';
@@ -132,7 +133,7 @@ export class FieldFilterSet implements SequenceFilter {
 
         // Accessions
         if (sequenceFilters.accession !== '' && sequenceFilters.accession !== undefined) {
-            sequenceFilters.accession = textAccessionsToList(sequenceFilters.accession);
+            sequenceFilters.accession = parseAccessionList(String(sequenceFilters.accession)).accessions;
         }
 
         const mutationSearchParams =
@@ -260,21 +261,6 @@ export class FieldFilterSet implements SequenceFilter {
     }
 }
 /* eslint-enable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call */
-
-const textAccessionsToList = (text: string): string[] => {
-    const accessions = text
-        .split(/[\t,;\n ]/)
-        .map((s) => s.trim())
-        .filter((s) => s !== '')
-        .map((s) => {
-            if (s.includes('.')) {
-                return s.split('.')[0];
-            }
-            return s;
-        });
-
-    return accessions;
-};
 
 const makeCaseInsensitiveLiteralSubstringRegex = (s: string): string => {
     // takes raw string and escapes all special characters and prefixes (?i) for case insensitivity
