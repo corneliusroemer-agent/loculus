@@ -1,9 +1,13 @@
-import { expect } from '@playwright/test';
+import { Download, Page, expect } from '@playwright/test';
 import { test } from '../../fixtures/group.fixture';
 import { SearchPage } from '../../pages/search.page';
 import { ReviewPage } from '../../pages/review.page';
 import { RevisionPage } from '../../pages/revision.page';
-import { SingleSequenceSubmissionPage } from '../../pages/submission.page';
+import {
+    BulkEntry,
+    BulkSubmissionPage,
+    SingleSequenceSubmissionPage,
+} from '../../pages/submission.page';
 import {
     createFastaContent,
     createRevisionMetadataTsv,
@@ -20,171 +24,142 @@ import os from 'os';
 const TEST_ORGANISM = 'ebola-sudan';
 const SEARCH_INDEXING_TIMEOUT = 60000;
 
+type SubmittedDataZip = {
+    metadata: Record<string, string>[];
+    sequences: Record<string, string>;
+};
+
+async function readSubmittedDataZip(download: Download): Promise<SubmittedDataZip> {
+    const downloadPath = await download.path();
+    const fileBuffer = fs.readFileSync(downloadPath);
+    // ZIP magic number (PK = 0x50 0x4B)
+    expect([fileBuffer[0], fileBuffer[1]]).toEqual([0x50, 0x4b]);
+
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'download-test-'));
+    try {
+        execSync(`unzip -o "${downloadPath}" -d "${tmpDir}"`);
+        const [header, ...rows] = fs
+            .readFileSync(path.join(tmpDir, 'metadata.tsv'), 'utf8')
+            .split('\n')
+            .filter((line) => line.trim().length > 0)
+            .map((line) => line.split('\t'));
+        const metadata = rows.map((row) =>
+            Object.fromEntries(header.map((column, i) => [column, row[i]])),
+        );
+
+        const sequences: Record<string, string> = {};
+        let currentId: string | undefined;
+        const fastaLines = fs
+            .readFileSync(path.join(tmpDir, 'sequences.fasta'), 'utf8')
+            .split('\n');
+        for (const line of fastaLines) {
+            if (line.startsWith('>')) {
+                currentId = line.slice(1).trim();
+                sequences[currentId] = '';
+            } else if (currentId !== undefined) {
+                sequences[currentId] += line.trim();
+            }
+        }
+        return { metadata, sequences };
+    } finally {
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+}
+
+async function downloadSubmittedData(page: Page) {
+    const downloadPromise = page.waitForEvent('download');
+    await page.getByRole('button', { name: /Download originally submitted data/ }).click();
+    return readSubmittedDataZip(await downloadPromise);
+}
+
+/** The metadata rows and sequences the submitter uploaded, as the download should show them. */
+function expectedDownload(entries: BulkEntry[], accessionById: Record<string, string>) {
+    return {
+        metadata: entries.map((entry) =>
+            expect.objectContaining({
+                id: entry.submissionId,
+                accession: accessionById[entry.submissionId],
+                geoLocCountry: entry.collectionCountry,
+                sampleCollectionDate: entry.collectionDate,
+                authorAffiliations: entry.authorAffiliations,
+            }),
+        ),
+        sequences: Object.fromEntries(entries.map((entry) => [entry.submissionId, entry.sequence])),
+    };
+}
+
 test.describe('Download Submitted Data', () => {
-    test('can download submitted data for all sequences on released sequences page', async ({
+    test('can download submitted data for all sequences and for a selection', async ({
         page,
         groupId,
     }) => {
         test.setTimeout(200_000);
 
-        const submissionPage = new SingleSequenceSubmissionPage(page);
         const timestamp = Date.now();
-        const submissionIds = Array.from(
-            { length: 2 },
-            (_, i) => `download-test-${timestamp}-${i}`,
-        );
+        // Distinct values per entry, so a download that mixes up rows or sequences fails.
+        // The affiliations carry non-ASCII text and a comma, which must survive the round trip.
+        const entries: BulkEntry[] = [
+            {
+                submissionId: `download-test-${timestamp}-0`,
+                collectionCountry: 'Switzerland',
+                collectionDate: '2021-01-15',
+                authorAffiliations: 'Université de Genève, Genève',
+                sequence: EBOLA_SUDAN_SHORT_SEQUENCE,
+            },
+            {
+                submissionId: `download-test-${timestamp}-1`,
+                collectionCountry: 'Uganda',
+                collectionDate: '2021-02-16',
+                authorAffiliations: 'Uganda Virus Research Institute, Entebbe',
+                sequence: EBOLA_SUDAN_SHORT_SEQUENCE + 'GGG',
+            },
+            {
+                submissionId: `download-test-${timestamp}-2`,
+                collectionCountry: 'Germany',
+                collectionDate: '2021-03-17',
+                authorAffiliations: 'Bernhard-Nocht-Institut für Tropenmedizin, Hamburg',
+                sequence: EBOLA_SUDAN_SHORT_SEQUENCE + 'AAAAAA',
+            },
+        ];
 
-        for (const submissionId of submissionIds) {
-            await submissionPage.completeSubmission(
-                createTestMetadata({ submissionId }),
-                createTestSequenceData(),
-            );
-        }
-
-        const reviewPage = new ReviewPage(page);
-        await reviewPage.goto(groupId);
+        const reviewPage = await new BulkSubmissionPage(page).submitEntries(groupId, entries);
         await reviewPage.waitForZeroProcessing();
         await reviewPage.releaseValidSequences();
 
         const searchPage = new SearchPage(page);
         await searchPage.goToReleasedSequences(TEST_ORGANISM, groupId);
         const accessionVersions = await searchPage.waitForSequencesInSearch(
-            2,
+            entries.length,
             SEARCH_INDEXING_TIMEOUT,
         );
 
-        expect(accessionVersions).toHaveLength(2);
-
-        const downloadPromise = page.waitForEvent('download');
-        await page.getByRole('button', { name: /Download originally submitted data/ }).click();
-        const download = await downloadPromise;
-
-        const downloadPath = await download.path();
-        expect(downloadPath).toBeTruthy();
-
-        // Verify ZIP magic number (PK = 0x50 0x4B)
-        const fileBuffer = fs.readFileSync(downloadPath);
-        expect(fileBuffer[0]).toBe(0x50);
-        expect(fileBuffer[1]).toBe(0x4b);
-
-        const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'download-test-'));
-        try {
-            execSync(`unzip -o "${downloadPath}" -d "${tmpDir}"`);
-
-            const metadataPath = path.join(tmpDir, 'metadata.tsv');
-            expect(fs.existsSync(metadataPath)).toBe(true);
-
-            const sequencesPath = path.join(tmpDir, 'sequences.fasta');
-            expect(fs.existsSync(sequencesPath)).toBe(true);
-
-            const metadataContent = fs.readFileSync(metadataPath, 'utf8');
-            const metadataLines = metadataContent
-                .split('\n')
-                .filter((line) => line.trim().length > 0);
-
-            expect(metadataLines.length).toBe(3);
-
-            const header = metadataLines[0].split('\t');
-            expect(header).toContain('id');
-            expect(header).toContain('accession');
-
-            expect(metadataContent).toContain('Switzerland');
-            expect(metadataContent).toContain('2021-01-15');
-            expect(metadataContent).toContain('Test Institute');
-
-            const idIndex = header.indexOf('id');
-            const accessionIndex = header.indexOf('accession');
-
-            const downloadedIds = metadataLines.slice(1).map((line) => line.split('\t')[idIndex]);
-            const downloadedAccessions = metadataLines
-                .slice(1)
-                .map((line) => line.split('\t')[accessionIndex]);
-
-            for (const submissionId of submissionIds) {
-                expect(downloadedIds).toContain(submissionId);
-            }
-
-            for (const av of accessionVersions) {
-                expect(downloadedAccessions).toContain(av.accession);
-            }
-
-            const fastaContent = fs.readFileSync(sequencesPath, 'utf8');
-            const fastaHeaders = fastaContent.split('\n').filter((line) => line.startsWith('>'));
-
-            expect(fastaHeaders.length).toBe(2);
-
-            for (const submissionId of submissionIds) {
-                expect(fastaHeaders.some((h) => h.includes(submissionId))).toBe(true);
-            }
-        } finally {
-            fs.rmSync(tmpDir, { recursive: true, force: true });
-        }
-    });
-
-    test('can download submitted data for selected sequences only', async ({ page, groupId }) => {
-        test.setTimeout(200_000);
-
-        const submissionPage = new SingleSequenceSubmissionPage(page);
-        const timestamp = Date.now();
-
-        for (let i = 0; i < 3; i++) {
-            await submissionPage.completeSubmission(
-                createTestMetadata({ submissionId: `select-download-${timestamp}-${i}` }),
-                createTestSequenceData(),
-            );
-        }
-
-        const reviewPage = new ReviewPage(page);
-        await reviewPage.goto(groupId);
-        await reviewPage.waitForZeroProcessing();
-        await reviewPage.releaseValidSequences();
-
-        const searchPage = new SearchPage(page);
-        await searchPage.goToReleasedSequences(TEST_ORGANISM, groupId);
-        const accessionVersions = await searchPage.waitForSequencesInSearch(
-            3,
-            SEARCH_INDEXING_TIMEOUT,
+        const all = await downloadSubmittedData(page);
+        const accessionById = Object.fromEntries(
+            all.metadata.map((row) => [row.id, row.accession]),
+        );
+        expect(all).toEqual(expectedDownload(entries, accessionById));
+        // The released page lists the same accessions as the download.
+        expect(accessionVersions.map((av) => av.accession).sort()).toEqual(
+            Object.values(accessionById).sort(),
         );
 
-        expect(accessionVersions).toHaveLength(3);
-
+        // Select two rows: the download must contain exactly those two entries.
         const rows = searchPage.getSequenceRows();
         for (let i = 0; i < 2; i++) {
-            const checkboxCell = rows.nth(i).locator('td').first();
-            await checkboxCell.click();
+            await rows.nth(i).locator('td').first().click();
         }
-
         await expect(
             page.getByRole('button', { name: /Download originally submitted data \(2 selected\)/ }),
         ).toBeVisible();
 
-        const downloadPromise = page.waitForEvent('download');
-        await page.getByRole('button', { name: /Download originally submitted data/ }).click();
-        const download = await downloadPromise;
+        const selectedAccessions = accessionVersions.slice(0, 2).map((av) => av.accession);
+        const selectedEntries = entries.filter((entry) =>
+            selectedAccessions.includes(accessionById[entry.submissionId]),
+        );
+        expect(selectedEntries).toHaveLength(2);
 
-        const downloadPath = await download.path();
-        expect(downloadPath).toBeTruthy();
-
-        const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'select-download-test-'));
-        try {
-            execSync(`unzip -o "${downloadPath}" -d "${tmpDir}"`);
-
-            const metadataPath = path.join(tmpDir, 'metadata.tsv');
-            const metadataContent = fs.readFileSync(metadataPath, 'utf8');
-            const metadataLines = metadataContent
-                .split('\n')
-                .filter((line) => line.trim().length > 0);
-
-            expect(metadataLines.length).toBe(3);
-
-            const sequencesPath = path.join(tmpDir, 'sequences.fasta');
-            const fastaContent = fs.readFileSync(sequencesPath, 'utf8');
-            const fastaHeaders = fastaContent.split('\n').filter((line) => line.startsWith('>'));
-
-            expect(fastaHeaders.length).toBe(2);
-        } finally {
-            fs.rmSync(tmpDir, { recursive: true, force: true });
-        }
+        const selected = await downloadSubmittedData(page);
+        expect(selected).toEqual(expectedDownload(selectedEntries, accessionById));
     });
 
     test('downloads the selected released version even if an unreleased revision exists', async ({
@@ -241,37 +216,17 @@ test.describe('Download Submitted Data', () => {
             page.getByRole('button', { name: /Download originally submitted data \(1 selected\)/ }),
         ).toBeVisible();
 
-        const downloadPromise = page.waitForEvent('download');
-        await page.getByRole('button', { name: /Download originally submitted data/ }).click();
-        const download = await downloadPromise;
-
-        const downloadPath = await download.path();
-        expect(downloadPath).toBeTruthy();
-
-        const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'released-version-download-test-'));
-        try {
-            execSync(`unzip -o "${downloadPath}" -d "${tmpDir}"`);
-
-            const metadataContent = fs.readFileSync(path.join(tmpDir, 'metadata.tsv'), 'utf8');
-            const metadataLines = metadataContent
-                .split('\n')
-                .filter((line) => line.trim().length > 0);
-
-            expect(metadataLines).toHaveLength(2);
-
-            const header = metadataLines[0].split('\t');
-            const row = metadataLines[1].split('\t');
-            expect(row[header.indexOf('id')]).toBe(submissionId);
-            expect(row[header.indexOf('accession')]).toBe(released.accession);
-            expect(metadataContent).toContain('Switzerland');
-            expect(metadataContent).not.toContain('Revision Institute');
-
-            const fastaContent = fs.readFileSync(path.join(tmpDir, 'sequences.fasta'), 'utf8');
-            const fastaHeaders = fastaContent.split('\n').filter((line) => line.startsWith('>'));
-            expect(fastaHeaders).toHaveLength(1);
-            expect(fastaHeaders[0]).toContain(submissionId);
-        } finally {
-            fs.rmSync(tmpDir, { recursive: true, force: true });
-        }
+        // Version 1's metadata and sequence, not the unreleased revision's.
+        expect(await downloadSubmittedData(page)).toEqual({
+            metadata: [
+                expect.objectContaining({
+                    id: submissionId,
+                    accession: released.accession,
+                    geoLocCountry: 'Switzerland',
+                    authorAffiliations: 'Test Institute',
+                }),
+            ],
+            sequences: { [submissionId]: EBOLA_SUDAN_SHORT_SEQUENCE },
+        });
     });
 });
