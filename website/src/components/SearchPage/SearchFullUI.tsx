@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
+import { AccessionMatchReport } from './AccessionMatchReport.tsx';
 import { Button } from '../common/Button';
 import { Pagination } from '../common/Pagination';
 import { DownloadDialog } from './DownloadDialog/DownloadDialog.tsx';
@@ -348,6 +349,7 @@ const InnerSearchFullUI = ({
                             <ActiveFilters sequenceFilter={tableFilter} removeFilter={removeFilter} />
                         </div>
                     )}
+                    <AccessionMatchReport lapisUrl={lapisUrl} lapisSearchParameters={lapisSearchParameters} />
                     <div className='text-sm text-gray-800 mb-6 justify-between flex flex-wrap gap-4'>
                         <div className='mt-auto'>
                             {buildSequenceCountText(totalSequences, oldCount, initialCount)}

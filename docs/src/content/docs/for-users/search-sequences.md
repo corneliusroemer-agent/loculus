@@ -2,6 +2,14 @@
 title: Search sequences
 ---
 
+## A list of accessions
+
+To get exactly a given set of sequences, paste their accessions into the "Accession" field. Separate them with new lines, commas, semicolons or spaces; versions (`.1`) and duplicates are ignored, so a column copied from a spreadsheet or the accession list of a SeqSet works as is. Up to 10,000 accessions are used.
+
+Above the results, the search page then says how many of the accessions it found and lists those it did not, with a button to copy them. An accession can be missing because it does not exist, because it belongs to another organism, because it was revoked, or because another filter excludes it. "Download" then gives the sequences and metadata of exactly these records.
+
+Long lists don't fit into the page's URL, so a link to such a search is not shareable: share the list itself instead.
+
 ## Mutations
 
 ### Nucleotide mutations and insertions
