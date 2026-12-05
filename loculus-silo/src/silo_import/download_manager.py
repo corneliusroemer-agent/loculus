@@ -86,6 +86,7 @@ def _download_file(
     output_path: Path,
     etag: str | None = None,
     timeout: int = 300,
+    connect_timeout: int = 5,
 ) -> HttpResponse:
     """
     Download a file using requests.
@@ -94,7 +95,8 @@ def _download_file(
         url: URL to download from
         output_path: Where to save the response body
         etag: Optional ETag for conditional request
-        timeout: Request timeout in seconds
+        timeout: Read timeout in seconds
+        connect_timeout: Connect timeout in seconds; otherwise ~2 min of kernel SYN retries
 
     Returns:
         HttpResponse with status code and headers
@@ -109,7 +111,7 @@ def _download_file(
     try:  # ruff:ignore[too-many-statements-in-try-clause]
         session = requests.Session()
         session.headers.update(headers)
-        response = session.get(url, timeout=timeout, stream=True)
+        response = session.get(url, timeout=(connect_timeout, timeout), stream=True)
 
         # Write response body to file (raw, no automatic decompression)
         with output_path.open("wb") as f:
