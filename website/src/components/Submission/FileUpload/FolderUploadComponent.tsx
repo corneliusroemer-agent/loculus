@@ -11,6 +11,7 @@ import type {
     Uploaded,
     UploadStatus,
 } from './fileUpload';
+import { checkRawReadsFiles, RAW_READS_FILE_CATEGORY } from './rawReadsFileCheck';
 import useClientFlag from '../../../hooks/isClient';
 import { BackendClient } from '../../../services/backendClient';
 import { type FileCategory, type FileSharingConfig } from '../../../types/config';
@@ -97,6 +98,17 @@ export const FolderUploadComponent: FC<FolderUploadComponentProps> = ({
     const [isDragging, setIsDragging] = useState(false);
 
     const backendClient = new BackendClient(clientConfig.backendUrl);
+
+    const warnAboutRawReadsFiles = async (files: File[]) => {
+        if (fileCategory.name !== RAW_READS_FILE_CATEGORY) return;
+        const problems = await checkRawReadsFiles(files);
+        if (problems.length > 0) {
+            toast.warn(`These files will be rejected after submission: ${problems.join(' ')}`, {
+                position: 'top-center',
+                autoClose: false,
+            });
+        }
+    };
 
     function updatePartProgress(fileId: string, uploadedParts: number, totalParts: number) {
         setFileUploadState((state) => {
@@ -236,6 +248,7 @@ export const FolderUploadComponent: FC<FolderUploadComponentProps> = ({
                 onError(error);
                 return;
             }
+            void warnAboutRawReadsFiles(filesArray);
 
             setFileUploadState({
                 type: 'awaitingUrls',
@@ -278,6 +291,7 @@ export const FolderUploadComponent: FC<FolderUploadComponentProps> = ({
                 onError(error);
                 return;
             }
+            void warnAboutRawReadsFiles(filesArray);
 
             const awaiting: Awaiting[] = filesArray.map((f) => ({
                 type: 'awaiting',
