@@ -1,0 +1,208 @@
+# Derived artefacts from raw reads attached to Pathoplexus records.
+#
+#   snakemake -s workflow/Snakefile --cores 8 --config samples=config/samples.example.tsv
+#
+# samples.tsv columns: sample, accession, organism, runs
+#   accession: Pathoplexus accession.version (organism looked up if empty)
+#   runs:      comma-separated INSDC runs (used instead of / in addition to the record's reads)
+
+import csv
+import json
+
+SAMPLES_TSV = config.get("samples", "config/samples.example.tsv")
+THREADS = int(config.get("threads", 8))
+MIN_DEPTH = int(config.get("min_depth", 10))
+CALL_FRACT = float(config.get("call_fract", 0.75))
+VIEW_DEPTH = int(config.get("view_depth", 200))  # target mean depth of the viewer BAM
+
+with open(SAMPLES_TSV) as f:
+    SAMPLES = {r["sample"]: r for r in csv.DictReader(f, delimiter="\t") if r["sample"] and not r["sample"].startswith("#")}
+
+
+def info(sample):
+    with open(f"results/{sample}/info.json") as f:
+        return json.load(f)
+
+
+rule all:
+    input:
+        "results/summary.tsv",
+        expand("results/{s}/igv.html", s=SAMPLES),
+
+
+rule resolve:
+    output:
+        info="results/{s}/info.json",
+        ref="results/{s}/reference.fasta",
+        submitted="results/{s}/submitted.fasta",
+    params:
+        row=lambda w: SAMPLES[w.s],
+    benchmark: "results/{s}/bench/resolve.tsv"
+    shell:
+        """
+        python workflow/scripts/resolve.py --sample {wildcards.s} \
+          --accession '{params.row[accession]}' --organism '{params.row[organism]}' --runs '{params.row[runs]}' \
+          --reference {output.ref} --submitted {output.submitted} --info {output.info}
+        samtools faidx {output.ref}
+        """
+
+
+rule download:
+    input: "results/{s}/info.json"
+    output: temp(directory("work/{s}/reads"))
+    benchmark: "results/{s}/bench/download.tsv"
+    shell:
+        """
+        mkdir -p {output}
+        i=1
+        for u in $(python -c 'import json,sys; print(" ".join(json.load(open(sys.argv[1]))["read_urls"]))' {input}); do
+          curl -sSfL --retry 3 --max-time 3600 -o {output}/R$i.fastq.gz "$u"
+          i=$((i+1))
+        done
+        """
+
+
+rule trim:
+    input:
+        reads="work/{s}/reads",
+        info="results/{s}/info.json",
+    output:
+        reads=temp(directory("work/{s}/trimmed")),
+        json="results/{s}/fastp.json",
+        html="results/{s}/fastp.html",
+    threads: THREADS
+    benchmark: "results/{s}/bench/trim.tsv"
+    shell:
+        """
+        mkdir -p {output.reads}
+        if [ -f {input.reads}/R2.fastq.gz ]; then
+          fastp -w {threads} -i {input.reads}/R1.fastq.gz -I {input.reads}/R2.fastq.gz \
+            -o {output.reads}/R1.fastq.gz -O {output.reads}/R2.fastq.gz \
+            --detect_adapter_for_pe -j {output.json} -h {output.html} 2> results/{wildcards.s}/fastp.log
+        elif python -c 'import json,sys; sys.exit(0 if json.load(open(sys.argv[1]))["long_reads"] else 1)' {input.info}; then
+          # fastp's short-read model does not fit long reads; pass them through with stats only.
+          ln -s $(realpath {input.reads}/R1.fastq.gz) {output.reads}/R1.fastq.gz
+          fastp -w {threads} -i {input.reads}/R1.fastq.gz -o /dev/null -A -G -Q -L -j {output.json} -h {output.html} 2> results/{wildcards.s}/fastp.log
+        else
+          fastp -w {threads} -i {input.reads}/R1.fastq.gz -o {output.reads}/R1.fastq.gz \
+            -j {output.json} -h {output.html} 2> results/{wildcards.s}/fastp.log
+        fi
+        """
+
+
+rule map:
+    input:
+        reads="work/{s}/trimmed",
+        ref="results/{s}/reference.fasta",
+        info="results/{s}/info.json",
+    output:
+        bam="work/{s}/aligned.bam",
+        bai="work/{s}/aligned.bam.bai",
+        flagstat="results/{s}/flagstat.txt",
+    threads: THREADS
+    benchmark: "results/{s}/bench/map.tsv"
+    shell:
+        """
+        preset=$(python -c 'import json,sys; print("map-ont" if json.load(open(sys.argv[1]))["long_reads"] else "sr")' {input.info})
+        minimap2 -t {threads} -ax $preset --secondary=no {input.ref} {input.reads}/R*.fastq.gz 2> /dev/null \
+          | samtools view -u -F 4 - \
+          | samtools sort -@ 4 -m 1G -o {output.bam} -
+        samtools index {output.bam}
+        # Unmapped reads are dropped from the BAM; the mapping rate comes from fastp's read count.
+        samtools flagstat {output.bam} > {output.flagstat}
+        """
+
+
+rule depth:
+    input: "work/{s}/aligned.bam"
+    output:
+        depth="results/{s}/depth.tsv.gz",
+        coverage="results/{s}/coverage.tsv",
+    benchmark: "results/{s}/bench/depth.tsv"
+    shell:
+        """
+        samtools depth -a -J {input} | gzip > {output.depth}
+        samtools coverage {input} > {output.coverage}
+        """
+
+
+rule plot:
+    input: "results/{s}/depth.tsv.gz"
+    output: "results/{s}/coverage.png"
+    params: min_depth=MIN_DEPTH
+    shell: "python workflow/scripts/plot_coverage.py {input} {output} {wildcards.s} {params.min_depth}"
+
+
+rule consensus:
+    input:
+        bam="work/{s}/aligned.bam",
+    output: "results/{s}/consensus.fasta"
+    params: min_depth=MIN_DEPTH, call_fract=CALL_FRACT
+    benchmark: "results/{s}/bench/consensus.tsv"
+    shell:
+        """
+        samtools consensus -a -m simple --show-del no --show-ins yes --min-MQ 20 --min-BQ 20 \
+          -d {params.min_depth} -c {params.call_fract} {input.bam} \
+          | python workflow/scripts/rename_fasta.py {wildcards.s} > {output}
+        """
+
+
+rule diff:
+    input:
+        consensus="results/{s}/consensus.fasta",
+        submitted="results/{s}/submitted.fasta",
+    output:
+        tsv="results/{s}/diff_vs_submitted.tsv",
+        json="results/{s}/diff_vs_submitted.json",
+    benchmark: "results/{s}/bench/diff.tsv"
+    shell: "python workflow/scripts/diff_consensus.py {input.submitted} {input.consensus} {output.tsv} {output.json}"
+
+
+rule view_bam:
+    # Depth-capped copy for viewers: a full BAM of a few thousand-fold amplicon run is hundreds of MB.
+    input:
+        bam="work/{s}/aligned.bam",
+        coverage="results/{s}/coverage.tsv",
+    output:
+        bam="results/{s}/view.bam",
+        bai="results/{s}/view.bam.bai",
+    params: view_depth=VIEW_DEPTH
+    benchmark: "results/{s}/bench/view_bam.tsv"
+    shell:
+        """
+        frac=$(awk -v t={params.view_depth} 'NR>1 {{b+=$5*$3; l+=$3}} END {{m=b/l; f=(m>t)?t/m:1; printf "%.4f", f}}' {input.coverage})
+        # Mean-depth sampling keeps low-coverage regions sparse too; fine for a quick look.
+        if [ "$frac" = "1.0000" ]; then cp {input.bam} {output.bam}; else samtools view -b -s 42$(echo $frac | cut -c2-) -o {output.bam} {input.bam}; fi
+        samtools index {output.bam}
+        """
+
+
+rule igv:
+    input:
+        bam="results/{s}/view.bam",
+        ref="results/{s}/reference.fasta",
+        consensus="results/{s}/consensus.fasta",
+        diff="results/{s}/diff_vs_submitted.json",
+    output: "results/{s}/igv.html"
+    shell: "python workflow/scripts/igv_html.py {wildcards.s} {input.ref} {output}"
+
+
+rule summary:
+    input:
+        info="results/{s}/info.json",
+        fastp="results/{s}/fastp.json",
+        flagstat="results/{s}/flagstat.txt",
+        coverage="results/{s}/coverage.tsv",
+        consensus="results/{s}/consensus.fasta",
+        diff="results/{s}/diff_vs_submitted.json",
+        bam="work/{s}/aligned.bam",
+        view="results/{s}/view.bam",
+        plot="results/{s}/coverage.png",
+    output: "results/{s}/summary.json"
+    shell: "python workflow/scripts/summarise.py {wildcards.s} {output}"
+
+
+rule aggregate:
+    input: expand("results/{s}/summary.json", s=SAMPLES)
+    output: "results/summary.tsv"
+    shell: "python workflow/scripts/aggregate.py {output} {input}"

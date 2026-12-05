@@ -1,0 +1,10 @@
+sample	accession	organism	runs
+# Pathoplexus-hosted read files (submitter-dehosted, Illumina iSeq)
+PP_0083WS5.1	PP_0083WS5.1		
+PP_0083WT3.1	PP_0083WT3.1		
+# Records whose reads are at ENA (insdcRawReadsAccession)
+PP_007NAUH.1	PP_007NAUH.1		
+PP_004EBGT.1	PP_004EBGT.1		
+PP_000XTYF.2	PP_000XTYF.2		
+# Organism plus runs, no Pathoplexus record (no diff)
+SRR22321686		mpox	SRR22321686
