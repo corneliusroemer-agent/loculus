@@ -3,6 +3,7 @@ package org.loculus.backend.query.store
 import com.github.luben.zstd.Zstd
 import com.github.luben.zstd.ZstdDecompressCtx
 import com.github.luben.zstd.ZstdDictDecompress
+import com.github.luben.zstd.ZstdException
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -40,13 +41,14 @@ class SequenceDecompressor(private val dictionaries: ZstdDictionaryCache) : Auto
         return ctx.decompressByteArray(buffer, 0, buffer.size, frame, 0, frame.size)
     }
 
+    /** grows the buffer (up to [MAX_BUFFER]) only while zstd reports it too small; other errors fail at once */
     private fun decompressUnknownSize(ctx: ZstdDecompressCtx, frame: ByteArray): Int {
         while (true) {
             try {
                 return ctx.decompressByteArray(buffer, 0, buffer.size, frame, 0, frame.size)
-            } catch (e: com.github.luben.zstd.ZstdException) {
-                if (buffer.size > MAX_BUFFER) throw e
-                buffer = ByteArray(buffer.size * 4)
+            } catch (e: ZstdException) {
+                if (e.errorCode != Zstd.errDstSizeTooSmall() || buffer.size >= MAX_BUFFER) throw e
+                buffer = ByteArray(minOf(buffer.size * 4L, MAX_BUFFER.toLong()).toInt())
             }
         }
     }

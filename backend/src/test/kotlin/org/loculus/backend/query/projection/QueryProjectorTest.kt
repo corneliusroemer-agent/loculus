@@ -715,7 +715,7 @@ class QueryProjectorTest(
                     while (rs.next()) {
                         val dictId = rs.getInt(3).takeIf { _ -> !rs.wasNull() }
                         result[rs.getShort(1) to rs.getInt(2)] =
-                            String(decompressor.buffer, 0, decompressor.decompress(dictId, rs.getBytes(4)))
+                            decompressor.decompress(dictId, rs.getBytes(4)).let { String(decompressor.buffer, 0, it) }
                     }
                     result
                 }

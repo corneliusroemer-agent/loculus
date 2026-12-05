@@ -138,6 +138,20 @@ class SyntheticIndexBenchmark {
                 InMemoryOrganismIndex.usePermutations = true
             }
         }
+        // limit-100 selects of a ~1 % date range: against the walk direction (worst case) and along it
+        val dateAsc = listOf(OrderByField("date", OrderDirection.ASCENDING))
+        val newest = index.evaluate(And(listOf(latest, DateBetween("date", firstDay + 4 * 365 - 15, null))))
+        val oldest = index.evaluate(And(listOf(latest, DateBetween("date", null, firstDay + 14))))
+        for ((label, ids, order) in listOf(
+            Triple("newest 1 % (${newest.cardinality}), 100, by date asc", newest, dateAsc),
+            Triple("oldest 1 % (${oldest.cardinality}), 100, by date desc", oldest, dateDesc),
+            Triple("newest 1 % (${newest.cardinality}), 100, by date desc", newest, dateDesc),
+        )) {
+            measure("select $label, permutation") { index.select(ids, order, null, 0, 100) }
+            InMemoryOrganismIndex.usePermutations = false
+            measure("select $label, sort") { index.select(ids, order, null, 0, 100) }
+            InMemoryOrganismIndex.usePermutations = true
+        }
         // all entries but a few: counted from the complement's rows (rowLoader) or as all minus the complement's bitmaps
         for (excluded in listOf(10, 100)) {
             val most = all.clone().also { b -> all.toArray().take(excluded).forEach { b.remove(it) } }

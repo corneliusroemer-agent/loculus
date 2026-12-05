@@ -7,9 +7,11 @@ import com.fasterxml.jackson.databind.node.LongNode
 import com.fasterxml.jackson.databind.node.NullNode
 import com.fasterxml.jackson.databind.node.TextNode
 import com.github.luben.zstd.Zstd
+import com.github.luben.zstd.ZstdException
 import com.github.luben.zstd.ZstdOutputStream
 import org.hamcrest.MatcherAssert.assertThat
 import org.hamcrest.Matchers.equalTo
+import org.junit.jupiter.api.Assertions.assertTimeoutPreemptively
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.loculus.backend.api.Insertion
@@ -22,6 +24,7 @@ import org.loculus.backend.query.schema.SequenceType
 import org.loculus.backend.query.store.SequenceDecompressor
 import org.loculus.backend.query.store.ZstdDictionaryCache
 import java.io.ByteArrayOutputStream
+import java.time.Duration
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -125,15 +128,27 @@ class SequenceAnalysisTest {
                 }
             },
         )
-        fun text(dictId: Int?, frame: ByteArray) =
-            String(decompressor.buffer, 0, decompressor.decompress(dictId, frame))
+        fun text(dictId: Int?, frame: ByteArray): String {
+            val length = decompressor.decompress(dictId, frame)
+            return String(decompressor.buffer, 0, length)
+        }
+        fun streamed(bytes: ByteArray) =
+            ByteArrayOutputStream().also { out -> ZstdOutputStream(out).use { it.write(bytes) } }.toByteArray()
+        // larger than the initial 64 KiB buffer, so decompress replaces the buffer
+        val large = "ACGTTGCAN".repeat(30_000).toByteArray()
 
         assertThat(text(7, Zstd.compressUsingDict(sequence, dict, 3)), equalTo(String(sequence)))
         assertThat(text(null, Zstd.compress(sequence, 3)), equalTo(String(sequence)))
-        val streamed = ByteArrayOutputStream().also { out -> ZstdOutputStream(out).use { it.write(sequence) } }
-        assertThat(Zstd.getFrameContentSize(streamed.toByteArray()), equalTo(-1L))
-        assertThat(text(null, streamed.toByteArray()), equalTo(String(sequence)))
+        assertThat(text(7, Zstd.compressUsingDict(large, dict, 3)), equalTo(String(large)))
+        assertThat(Zstd.getFrameContentSize(streamed(sequence)), equalTo(-1L))
+        assertThat(text(null, streamed(sequence)), equalTo(String(sequence)))
+        assertThat(text(null, streamed(large)), equalTo(String(large)))
         assertThrows<IllegalStateException> { decompressor.decompress(null, ByteArray(32) { it.toByte() }) }
+        // an unknown-size frame that cannot be decoded fails instead of growing the buffer without end
+        val truncated = streamed(large).let { it.copyOf(it.size - 8) }
+        assertTimeoutPreemptively(Duration.ofSeconds(10)) {
+            assertThrows<ZstdException> { decompressor.decompress(null, truncated) }
+        }
     }
 
     @Test
@@ -145,7 +160,8 @@ class SequenceAnalysisTest {
             dict
         }
         val decompressors = ThreadLocal.withInitial { SequenceDecompressor(dictionaries) }
-        val sequences = (0 until 400).map { i -> "ACGT".repeat(50 + i).toByteArray() }
+        // every 50th sequence is larger than the initial 64 KiB buffer
+        val sequences = (0 until 400).map { i -> "ACGT".repeat(if (i % 50 == 0) 40_000 + i else 50 + i).toByteArray() }
         val frames = sequences.mapIndexed { i, s ->
             if (i % 2 == 0) Zstd.compressUsingDict(s, dict, 3) else Zstd.compress(s, 3)
         }
@@ -154,7 +170,8 @@ class SequenceAnalysisTest {
             val results = frames.indices.map { i ->
                 pool.submit<String> {
                     val decompressor = decompressors.get()
-                    String(decompressor.buffer, 0, decompressor.decompress(if (i % 2 == 0) 7 else null, frames[i]))
+                    val length = decompressor.decompress(if (i % 2 == 0) 7 else null, frames[i])
+                    String(decompressor.buffer, 0, length)
                 }
             }.map { it.get() }
             assertThat(results, equalTo(sequences.map { String(it) }))

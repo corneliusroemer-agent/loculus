@@ -1034,7 +1034,9 @@ class InMemoryOrganismIndex(override val schema: QuerySchema, initialCapacity: I
             return@read result
         }
         val keys = SortKeys(orderBy.map { column(it.field) }, orderBy.map { it.direction }, live)
-        if (random == null && orderBy.isNotEmpty() && usePermutations && walkBeatsSort(n, from, limit)) {
+        if (random == null && orderBy.isNotEmpty() && usePermutations &&
+            walkBeatsSort(n, alive.cardinality, from, limit)
+        ) {
             val permutation = permutations.firstOrNull { it.column === keys.cols[0] }
             if (permutation != null) {
                 selectByPermutation(permutation, keys, orderBy, live, from, limit)?.let { return@read it }
@@ -1064,21 +1066,6 @@ class InMemoryOrganismIndex(override val schema: QuerySchema, initialCapacity: I
             }
         }
         ordered.copyOfRange(start, start + count)
-    }
-
-    /**
-     * Whether walking a presorted permutation for the first offset + limit of [n] selected ids is cheaper than
-     * sorting them: the walk visits about k * alive / n positions (~36 ns each), a sort costs about
-     * n * log2(n) comparisons (~5 ns each). Measured at 1M and 5M entries: an unlimited select of a 2 % subset
-     * walks 23-25x slower than it sorts, while the search table (limit 100 over most entries) walks in
-     * microseconds instead of sorting for tens of milliseconds.
-     */
-    private fun walkBeatsSort(n: Int, from: Int, limit: Int?): Boolean {
-        if (n < 2) return false
-        val k = if (limit == null) n.toLong() else minOf(n.toLong(), from.toLong() + limit)
-        val steps = k * alive.cardinality / n
-        val sortCost = n * (32 - Integer.numberOfLeadingZeros(n)).toLong()
-        return steps * 8 <= sortCost
     }
 
     /**
@@ -1654,6 +1641,27 @@ class InMemoryOrganismIndex(override val schema: QuerySchema, initialCapacity: I
 
         /** [select] walks a sort permutation where one matches (switchable for tests and benchmarks) */
         @Volatile internal var usePermutations = true
+
+        /**
+         * Whether walking a presorted permutation for the first offset + limit of [n] selected ids (out of [alive])
+         * is cheaper than [select]'s fallback: the walk visits about k * alive / n positions (~36 ns each); the
+         * fallback is a top-k pass (n + k * log2(k) comparisons, ~5 ns each) when offset + limit < n / 4, else a
+         * sort (n * log2(n)). Measured at 1M and 5M entries: an unlimited select of a 2 % subset walks 23-25x
+         * slower than it sorts, a limit-100 select of a 1 % subset walks up to 10x slower than its top-k, while
+         * the search table (limit 100 over most entries) walks in microseconds instead of tens of milliseconds.
+         */
+        internal fun walkBeatsSort(n: Int, alive: Int, from: Int, limit: Int?): Boolean {
+            if (n < 2) return false
+            val k = if (limit == null) n.toLong() else minOf(n.toLong(), from.toLong() + limit)
+            val steps = k * alive / n
+            fun log2(x: Long) = 64 - java.lang.Long.numberOfLeadingZeros(x)
+            val fallbackCost = if (limit != null && from.toLong() + limit < n / 4) {
+                n + k * log2(k)
+            } else {
+                n.toLong() * log2(n.toLong())
+            }
+            return steps * 8 <= fallbackCost
+        }
 
         /** stale entries past which the sort permutations are rebuilt (each select sorts the stale ones it selects) */
         internal fun permutationRebuildThreshold(size: Int): Int = (size / 64).coerceIn(1024, 20_000)

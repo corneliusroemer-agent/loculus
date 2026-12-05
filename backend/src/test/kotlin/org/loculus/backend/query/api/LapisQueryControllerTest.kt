@@ -102,6 +102,22 @@ class LapisQueryControllerTest {
     }
 
     @Test
+    fun `JSON bodies are parsed as JSON, form bodies like GET`() {
+        // a string where JSON needs a number is rejected for JSON bodies only (the parser's isGet flag)
+        mockMvc.perform(
+            post("/test/sample/aggregated").contentType(MediaType.APPLICATION_JSON).content("""{"limit":"5"}"""),
+        )
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("\$.error.detail").value("limit must be a number or null, but was \"5\" (STRING)"))
+        val form = perform(
+            post(
+                "/test/sample/aggregated",
+            ).contentType(MediaType.APPLICATION_FORM_URLENCODED).content("fields=country&limit=5"),
+        )
+        assertThat(form.response.status, equalTo(200))
+    }
+
+    @Test
     fun `Accept header selects the data format when there is no dataFormat parameter`() {
         fun contentType(builder: RequestBuilder) = perform(builder).response.getHeader("Content-Type")
         val aggregated = get("/test/sample/aggregated").param("fields", "country")
