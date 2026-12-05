@@ -1,6 +1,7 @@
 package org.loculus.backend.config
 
 import org.loculus.backend.auth.UserConverter
+import org.loculus.backend.log.EventContextInterceptor
 import org.loculus.backend.log.OrganismMdcInterceptor
 import org.springframework.context.annotation.Configuration
 import org.springframework.web.method.support.HandlerMethodArgumentResolver
@@ -22,6 +23,7 @@ class WebConfig(private val backendConfig: BackendConfig) : WebMvcConfigurer {
     override fun addInterceptors(registry: InterceptorRegistry) {
         registry.addInterceptor(ReadOnlyModeInterceptor(backendConfig))
         registry.addInterceptor(OrganismMdcInterceptor())
+        registry.addInterceptor(EventContextInterceptor())
     }
 
     override fun addArgumentResolvers(resolvers: MutableList<HandlerMethodArgumentResolver>) {

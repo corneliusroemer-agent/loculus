@@ -20,6 +20,7 @@ import org.loculus.backend.auth.HiddenParam
 import org.loculus.backend.config.BackendConfig
 import org.loculus.backend.errors.BadRequestException
 import org.loculus.backend.errors.UnprocessableEntityException
+import org.loculus.backend.log.EventContext
 import org.loculus.backend.log.ORGANISM_MDC_KEY
 import org.loculus.backend.log.REQUEST_ID_MDC_KEY
 import org.loculus.backend.log.RequestIdContext
@@ -708,7 +709,7 @@ open class SubmissionController(
         submitterNamesFilter = body.submitterNamesFilter,
         organism = organism,
         scope = body.scope,
-    )
+    ).also { EventContext.setAccessions(it.map { entry -> entry.displayAccessionVersion() }) }
 
     @Operation(description = REVOKE_DESCRIPTION)
     @PostMapping("/revoke", produces = [MediaType.APPLICATION_JSON_VALUE])
@@ -718,6 +719,7 @@ open class SubmissionController(
         @HiddenParam authenticatedUser: AuthenticatedUser,
     ): List<SubmissionIdMapping> =
         submissionDatabaseService.revoke(body.accessions, authenticatedUser, organism, body.versionComment)
+            .also { EventContext.setAccessions(it.map { entry -> entry.displayAccessionVersion() }) }
 
     @Operation(description = DELETE_SEQUENCES_DESCRIPTION)
     @ResponseStatus(HttpStatus.OK)
@@ -734,7 +736,7 @@ open class SubmissionController(
         body.groupIdsFilter,
         organism,
         body.scope,
-    )
+    ).also { EventContext.setAccessions(it.map { entry -> entry.displayAccessionVersion() }) }
 
     private fun <T> streamTransactioned(
         compressionFormat: CompressionFormat? = null,

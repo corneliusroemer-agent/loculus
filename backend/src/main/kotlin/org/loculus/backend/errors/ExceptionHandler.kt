@@ -2,6 +2,7 @@ package org.loculus.backend.errors
 
 import jakarta.validation.ConstraintViolationException
 import mu.KotlinLogging
+import org.loculus.backend.log.EventContext
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
 import org.springframework.http.HttpStatusCode
@@ -24,6 +25,7 @@ class ExceptionHandler : ResponseEntityExceptionHandler() {
     @ExceptionHandler(Throwable::class)
     @ResponseStatus(HttpStatus.INTERNAL_SERVER_ERROR)
     fun handleUnexpectedException(e: Throwable): ResponseEntity<ProblemDetail> {
+        EventContext.setError(e)
         log.error(e) { "Caught unexpected exception: ${e.message}" }
 
         return responseEntity(
@@ -35,6 +37,7 @@ class ExceptionHandler : ResponseEntityExceptionHandler() {
     @ExceptionHandler(ConstraintViolationException::class, BadRequestException::class)
     @ResponseStatus(HttpStatus.BAD_REQUEST)
     fun handleBadRequestException(e: Exception): ResponseEntity<ProblemDetail> {
+        EventContext.setError(e)
         log.info { "Caught ${e.javaClass}: ${e.message}" }
 
         return responseEntity(
@@ -46,6 +49,7 @@ class ExceptionHandler : ResponseEntityExceptionHandler() {
     @ExceptionHandler(UnauthorizedException::class)
     @ResponseStatus(HttpStatus.UNAUTHORIZED)
     fun handleUnauthorizedException(e: UnauthorizedException): ResponseEntity<ProblemDetail> {
+        EventContext.setError(e)
         log.info { "Caught unauthorized exception: ${e.message}" }
         return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
             .header(HttpHeaders.WWW_AUTHENTICATE, "Bearer")
@@ -65,6 +69,7 @@ class ExceptionHandler : ResponseEntityExceptionHandler() {
     )
     @ResponseStatus(HttpStatus.UNPROCESSABLE_CONTENT)
     fun handleUnprocessableEntityException(e: Exception): ResponseEntity<ProblemDetail> {
+        EventContext.setError(e)
         log.info { "Caught unprocessable entity exception: ${e.message}" }
 
         return responseEntity(
@@ -76,6 +81,7 @@ class ExceptionHandler : ResponseEntityExceptionHandler() {
     @ExceptionHandler(ConflictException::class)
     @ResponseStatus(HttpStatus.CONFLICT)
     fun handleConflictException(e: Exception): ResponseEntity<ProblemDetail> {
+        EventContext.setError(e)
         log.info { "Caught conflict exception: ${e.message}" }
 
         return responseEntity(
@@ -87,6 +93,7 @@ class ExceptionHandler : ResponseEntityExceptionHandler() {
     @ExceptionHandler(NotFoundException::class)
     @ResponseStatus(HttpStatus.NOT_FOUND)
     fun handleNotFoundException(e: NotFoundException): ResponseEntity<ProblemDetail> {
+        EventContext.setError(e)
         log.info { "Caught not found exception: ${e.message}" }
 
         return responseEntity(
@@ -98,6 +105,7 @@ class ExceptionHandler : ResponseEntityExceptionHandler() {
     @ExceptionHandler(ForbiddenException::class)
     @ResponseStatus(HttpStatus.FORBIDDEN)
     fun handleForbiddenException(e: ForbiddenException): ResponseEntity<ProblemDetail> {
+        EventContext.setError(e)
         log.info { "Caught forbidden exception: ${e.message}" }
 
         return ResponseEntity.status(HttpStatus.FORBIDDEN)
@@ -114,6 +122,7 @@ class ExceptionHandler : ResponseEntityExceptionHandler() {
     @ExceptionHandler(ServiceUnavailableException::class)
     @ResponseStatus(HttpStatus.SERVICE_UNAVAILABLE)
     fun handleServiceUnavailableException(e: ServiceUnavailableException): ResponseEntity<ProblemDetail> {
+        EventContext.setError(e)
         log.info { "Caught service unavailable exception: ${e.message}" }
 
         return responseEntity(
@@ -148,6 +157,7 @@ class ExceptionHandler : ResponseEntityExceptionHandler() {
         request: WebRequest,
     ): ProblemDetail {
         log.warn { "Caught ${ex.javaClass}: ${ex.message}" }
+        EventContext.setError(ex)
 
         return super.createProblemDetail(ex, status, defaultDetail, detailMessageCode, detailMessageArguments, request)
     }

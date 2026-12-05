@@ -3,6 +3,7 @@ package org.loculus.backend.metrics
 import io.micrometer.core.instrument.Counter
 import io.micrometer.core.instrument.MeterRegistry
 import io.micrometer.core.instrument.Timer
+import org.loculus.backend.log.EventContext
 import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Service
 import java.time.Duration
@@ -69,6 +70,9 @@ class SubmissionMetrics(private val meterRegistry: MeterRegistry) {
         val sample = Timer.start(meterRegistry)
         return try {
             block()
+        } catch (e: Throwable) {
+            EventContext.markFailedPhase(phase)
+            throw e
         } finally {
             sample.stop(
                 Timer.builder(timerName)
