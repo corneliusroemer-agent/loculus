@@ -1535,6 +1535,9 @@ class InMemoryOrganismIndex(override val schema: QuerySchema, initialCapacity: I
          */
         internal fun walkBeatsSort(n: Int, alive: Int, from: Int, limit: Int?): Boolean {
             if (n < 2) return false
+            // a limited walk over a selection under 1/64 of the entries can exhaust its step budget when the
+            // selection sits at the far end of the order; top-k over so few ids is cheap anyway
+            if (limit != null && n.toLong() * 64 < alive) return false
             val k = if (limit == null) n.toLong() else minOf(n.toLong(), from.toLong() + limit)
             val steps = k * alive / n
             fun log2(x: Long) = 64 - java.lang.Long.numberOfLeadingZeros(x)

@@ -193,6 +193,10 @@ class SortPermutationTest {
         // a 1 % selection with limit 100 walks ~10,000 positions, while its top-k only scans the 10,000 ids
         assertThat(InMemoryOrganismIndex.walkBeatsSort(10_000, alive, 0, 100), equalTo(false))
         assertThat(InMemoryOrganismIndex.walkBeatsSort(15_000, alive, 0, 100), equalTo(false))
+        // under 1/64 of the entries, limited selects never walk, however small the limit
+        assertThat(InMemoryOrganismIndex.walkBeatsSort(15_000, alive, 0, 10), equalTo(false))
+        assertThat(InMemoryOrganismIndex.walkBeatsSort(75_000, 5_000_000, 0, 100), equalTo(false))
+        assertThat(InMemoryOrganismIndex.walkBeatsSort(16_000, alive, 0, 10), equalTo(true))
         // unlimited: a 2 % subset sorts, most entries walk
         assertThat(InMemoryOrganismIndex.walkBeatsSort(22_000, alive, 0, null), equalTo(false))
         assertThat(InMemoryOrganismIndex.walkBeatsSort(895_000, alive, 0, null), equalTo(true))
