@@ -24,7 +24,7 @@ Sequences and metadata are transformed into (nd)json files to simplify (de)seria
 
 NCBI handles segmented viruses differently than Loculus. In NCBI, the primary level of accession is per segment of a genomic sequence, with each segment having its own metadata. In Loculus a sample is uploaded with all its segments grouped under a collective accession ID, and metadata applies at the sample (or group) level. FASTA files when downloaded have each segment headed under `>[accessionID]_[segmentName]`. (When uploaded to Loculus they need be headed as `>[ID]_[segmentName]`)
 
-The segment a sample corresponds to can only be determined from the descriptions of a sequence fasta record. In `get_segment_details.py` we discard all sequences with unclear segment annotations and add `segment` as a metadata field. (TODO #2079: Use nextclade instead of a regex search to determine which segment the sequence aligns with best to keep as much data as possible).
+The segment a sequence belongs to is determined by aligning it against Nextclade datasets, not from the descriptions of the sequence fasta record. Two methods are available via the `segment_identification.method` config: `align` runs `nextclade align` for each segment (slower, but more precise), and `minimizer` runs `nextclade sort` against a prebuilt minimizer index. The output is parsed by `parse_alignment_output.py` or `parse_nextclade_sort_output.py` respectively, which add `segment` as a metadata field and discard sequences that cannot be assigned to a segment (loculus#2079).
 
 ### Transforming values to conform with Loculus' expectations
 
