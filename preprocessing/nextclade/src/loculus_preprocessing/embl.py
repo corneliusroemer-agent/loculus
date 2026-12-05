@@ -1,6 +1,7 @@
 """Build EMBL features from a Nextclade annotation."""
 
 import logging
+import re
 from dataclasses import dataclass
 
 from Bio.Seq import Seq
@@ -64,6 +65,16 @@ def get_description(
     return description.strip(", ")
 
 
+def first_names_to_initials(first_names: str) -> str:
+    """Initials with stops for EMBL RA lines: "Jean Paul" -> "J.P.", "J.A." -> "J.A.",
+    hyphenated names keep the hyphen: "Jian-Ping" -> "J.-P."."""
+    return "-".join(
+        "".join(word[0] + "." for word in re.split(r"[\s.]+", part) if word)
+        for part in first_names.split("-")
+        if part.strip(" .")
+    )
+
+
 def reformat_authors_from_loculus_to_embl_style(authors: str) -> str:
     """This function reformats the Loculus authors string to the ascii-format expected by ENA
     Loculus format: `Doe, John A.; Roe, Jane Britt C.`
@@ -71,6 +82,7 @@ def reformat_authors_from_loculus_to_embl_style(authors: str) -> str:
 
     See section "3.4.10.6: The RA Line" here: https://raw.githubusercontent.com/enasequence/read_docs/c4bd306c82710844128cdf43003a0167837dc442/submit/fileprep/flatfile_user_manual.txt
     Note if the initials are not known the surname alone will be listed.
+    Hyphenated first names keep both initials: "Li, Jian-Ping" becomes "Li J.-P."
 
     This function does not add a semicolon as the Bio package adds a semicolon when creating
     a SeqRecord."""
@@ -78,7 +90,7 @@ def reformat_authors_from_loculus_to_embl_style(authors: str) -> str:
     ena_authors = []
     for author in authors_list:
         last_names, first_names = author.split(",")[0].strip(), author.split(",")[1].strip()
-        initials = "".join([name[0] + "." for name in first_names.split() if name])
+        initials = first_names_to_initials(first_names)
         ena_authors.append(f"{last_names} {initials}".strip())
     return authors_to_ascii(", ".join(ena_authors))
 

@@ -7,6 +7,7 @@ import gzip
 import logging
 import os
 import random
+import re
 import string
 import tempfile
 import traceback
@@ -169,6 +170,16 @@ def authors_to_ascii(authors: str) -> str:
     return "; ".join(formatted_author_list)
 
 
+def first_names_to_initials(first_names: str) -> str:
+    """Initials with stops for EMBL RA lines: "Jean Paul" -> "J.P.", "J.A." -> "J.A.",
+    hyphenated names keep the hyphen: "Jian-Ping" -> "J.-P."."""
+    return "-".join(
+        "".join(word[0] + "." for word in re.split(r"[\s.]+", part) if word)
+        for part in first_names.split("-")
+        if part.strip(" .")
+    )
+
+
 def reformat_authors_from_loculus_to_embl_style(authors: str) -> str | None:
     """This function reformats the Loculus authors string to the format expected by ENA
     Loculus format: `Doe, John A.; Roe, Jane Britt C.`
@@ -182,19 +193,14 @@ def reformat_authors_from_loculus_to_embl_style(authors: str) -> str | None:
       and terminated by a semicolon; they are not split between lines."
     See section "3.4.10.6: The RA Line" here: https://raw.githubusercontent.com/enasequence/read_docs/c4bd306c82710844128cdf43003a0167837dc442/submit/fileprep/flatfile_user_manual.txt
 
-    We also convert hyphenated names to initials, e.g. "Smith, John-Doe" becomes "Smith J.-D."
+    We also convert hyphenated names to initials, e.g. "Smith, John-Doe" becomes "Smith J.-D.",
+    and keep every initial of dotted input, e.g. "Smith, J.A." becomes "Smith J.A."
     """
     authors_list = [author for author in authors.split(";") if author]
     ena_authors = []
     for author in authors_list:
         last_names, first_names = author.split(",")[0].strip(), author.split(",")[1].strip()
-        initials = "-".join(
-            [
-                "".join(name[0] + "." for name in hyphen_name.split() if name)
-                for hyphen_name in first_names.split("-")
-                if hyphen_name.strip()
-            ]
-        )
+        initials = first_names_to_initials(first_names)
         ena_authors.append(f"{last_names} {initials}".strip())
     ascii_authors = authors_to_ascii(", ".join(ena_authors))
     if not ascii_authors:

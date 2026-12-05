@@ -1427,6 +1427,24 @@ def test_reformat_authors_from_loculus_to_embl_style():
     assert result_extended == desired_result_extended
 
 
+@pytest.mark.parametrize(
+    ("authors", "expected"),
+    [
+        ("Li, Jian-Ping", "Li J.-P."),
+        ("Perez, J.-P.", "Perez J.-P."),
+        ("Smith, J.A.", "Smith J.A."),
+        ("Smith, J. A.", "Smith J.A."),
+        ("Dupont, Jean Paul", "Dupont J.P."),
+        ("Roe, J", "Roe J."),
+        ("Nguyen, Đặng", "Nguyen D."),
+        ("Doe,", "Doe"),
+        ("", ""),
+    ],
+)
+def test_reformat_authors_from_loculus_to_embl_style_initials(authors, expected):
+    assert reformat_authors_from_loculus_to_embl_style(authors) == expected
+
+
 def test_get_seq_features_translates_minus_strand_cds_correctly():
     # Genomic (plus-strand) slice [3:12) is the reverse complement of the ORF ATG AAA TAA
     # (Met Lys Stop), so a minus-strand CDS over this range must translate to "MK" (the

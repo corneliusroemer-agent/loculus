@@ -318,6 +318,22 @@ class AssemblyCreationTests(unittest.TestCase):
         desired_result_hyphenated = "Smith J.-D., Roe J.-M., Parker A.-M.B.;"
         self.assertEqual(result_hyphenated, desired_result_hyphenated)
 
+        # Every initial is kept, whatever the spacing and dots of the input
+        cases = {
+            "Li, Jian-Ping": "Li J.-P.;",
+            "Perez, J.-P.": "Perez J.-P.;",
+            "Smith, J.A.": "Smith J.A.;",
+            "Smith, J. A.": "Smith J.A.;",
+            "Dupont, Jean Paul": "Dupont J.P.;",
+            "Roe, J": "Roe J.;",
+            "Nguyen, Đặng": "Nguyen D.;",
+            "Doe,": "Doe;",
+        }
+        for authors, expected in cases.items():
+            with self.subTest(authors=authors):
+                self.assertEqual(reformat_authors_from_loculus_to_embl_style(authors), expected)
+        self.assertIsNone(reformat_authors_from_loculus_to_embl_style(""))
+
     def test_flatfile_with_apostrophe_in_authors(self):
         """Test that flatfile generation handles apostrophes correctly"""
         config = mock_config()
