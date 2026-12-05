@@ -224,7 +224,7 @@ describe('AccessionSearchBox', () => {
         const button = screen.getByRole('button');
 
         expect(form).toHaveAttribute('aria-label', 'Accession search');
-        expect(input).toHaveAttribute('aria-label', 'Enter an accession or accession.version');
+        expect(input).toHaveAttribute('aria-label', 'Enter an accession, accession.version or INSDC accession');
         expect(button).toHaveAttribute('aria-label');
     });
 

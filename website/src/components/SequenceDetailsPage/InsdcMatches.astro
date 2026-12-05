@@ -1,0 +1,35 @@
+---
+import type { InsdcMatch } from '../../pages/seq/[accessionVersion]/findByInsdcAccession';
+import { routes } from '../../routes/routes';
+
+interface Props {
+    insdcAccession: string;
+    matches: InsdcMatch[];
+    versionIgnored: boolean;
+}
+
+const { insdcAccession, matches, versionIgnored } = Astro.props;
+---
+
+<div data-testid='insdc-matches'>
+    <h1 class='title mb-2'>
+        {matches.length} entries with INSDC accession {insdcAccession}
+    </h1>
+    {versionIgnored && (
+        <p class='text-gray-600 mb-2'>
+            No entry has this exact INSDC version; these entries have the same accession with another version.
+        </p>
+    )}
+    <ul class='list-disc ml-6'>
+        {matches.map((match) => (
+            <li>
+                <a class='underline' href={routes.sequenceEntryDetailsPage(match.accessionVersion)}>
+                    {match.accessionVersion}
+                </a>{' '}
+                <span class='text-gray-600'>
+                    ({match.organismDisplayName}, {match.insdcAccession})
+                </span>
+            </li>
+        ))}
+    </ul>
+</div>
