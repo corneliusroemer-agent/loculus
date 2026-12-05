@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, test, vi } from 'vitest';
 
 import {
     COUNTS_TTL_MS,
+    clearPendingApprovalsCache,
     GROUPS_TTL_MS,
     MAX_GROUPS,
     countsSignature,
@@ -133,6 +134,16 @@ describe('loadPendingApprovals', () => {
         await loadPendingApprovals({ ...params(fetchFn, 0), username: 'bob' });
         await loadPendingApprovals({ ...params(fetchFn, 0), organism: 'mpox' });
         expect(fetchFn).toHaveBeenCalledTimes(6);
+    });
+
+    test('clearPendingApprovalsCache forces a refetch and leaves other keys alone', async () => {
+        const fetchFn = fakeBackend([group(1)], { 1: [2, 0] });
+        storage.setItem('unrelated', 'x');
+        await loadPendingApprovals(params(fetchFn, 0));
+        clearPendingApprovalsCache(storage);
+        await loadPendingApprovals(params(fetchFn, 1));
+        expect(fetchFn).toHaveBeenCalledTimes(4);
+        expect(storage.getItem('unrelated')).toBe('x');
     });
 
     test('ignores a corrupt cache entry', async () => {

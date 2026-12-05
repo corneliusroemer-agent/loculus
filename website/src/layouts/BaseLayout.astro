@@ -165,3 +165,13 @@ const lastTimeBannerWasClosed = Astro.cookies.get('lastTimeBannerWasClosed')?.va
         </div>
     </body>
 </html>
+
+<script>
+    import { clearPendingApprovalsCache } from '../components/PendingApprovalBanner/pendingApprovals';
+    import { SubmissionRouteUtils } from '../routes/SubmissionRoute';
+
+    // Approvals and deletions happen on the review page, so the banner's cached counts are stale after it.
+    if (SubmissionRouteUtils.parseToRoute(window.location.pathname, '')?.name === 'review') {
+        clearPendingApprovalsCache(window.sessionStorage);
+    }
+</script>

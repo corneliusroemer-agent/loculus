@@ -67,6 +67,14 @@ export function cacheKey(username: string, organism: string) {
     return `pendingApprovals:${username}:${organism}`;
 }
 
+/** Forget all cached counts, e.g. on the review page, where entries get approved or deleted. */
+export function clearPendingApprovalsCache(storage: Storage) {
+    const keys = Array.from({ length: storage.length }, (_, i) => storage.key(i)).filter(
+        (key): key is string => key?.startsWith('pendingApprovals:') === true,
+    );
+    keys.forEach((key) => storage.removeItem(key));
+}
+
 function readCache(storage: Storage, key: string): Cache {
     try {
         const raw = storage.getItem(key);
