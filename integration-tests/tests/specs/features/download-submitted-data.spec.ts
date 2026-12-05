@@ -16,6 +16,7 @@ import {
     EBOLA_SUDAN_SHORT_SEQUENCE,
 } from '../../test-helpers/test-data';
 import { waitForUrlReportingAlerts } from '../../utils/navigation-helpers';
+import { parseFasta, parseTsv } from '../../utils/download-helpers';
 import fs from 'fs';
 import { execSync } from 'child_process';
 import path from 'path';
@@ -38,28 +39,8 @@ async function readSubmittedDataZip(download: Download): Promise<SubmittedDataZi
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'download-test-'));
     try {
         execSync(`unzip -o "${downloadPath}" -d "${tmpDir}"`);
-        const [header, ...rows] = fs
-            .readFileSync(path.join(tmpDir, 'metadata.tsv'), 'utf8')
-            .split('\n')
-            .filter((line) => line.trim().length > 0)
-            .map((line) => line.split('\t'));
-        const metadata = rows.map((row) =>
-            Object.fromEntries(header.map((column, i) => [column, row[i]])),
-        );
-
-        const sequences: Record<string, string> = {};
-        let currentId: string | undefined;
-        const fastaLines = fs
-            .readFileSync(path.join(tmpDir, 'sequences.fasta'), 'utf8')
-            .split('\n');
-        for (const line of fastaLines) {
-            if (line.startsWith('>')) {
-                currentId = line.slice(1).trim();
-                sequences[currentId] = '';
-            } else if (currentId !== undefined) {
-                sequences[currentId] += line.trim();
-            }
-        }
+        const metadata = parseTsv(fs.readFileSync(path.join(tmpDir, 'metadata.tsv'), 'utf8'));
+        const sequences = parseFasta(fs.readFileSync(path.join(tmpDir, 'sequences.fasta'), 'utf8'));
         return { metadata, sequences };
     } finally {
         fs.rmSync(tmpDir, { recursive: true, force: true });
