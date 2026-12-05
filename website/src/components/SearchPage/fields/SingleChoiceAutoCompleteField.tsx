@@ -20,15 +20,7 @@ import MdiTick from '~icons/mdi/tick';
 
 const CustomInput = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>((props, ref) => (
     <div className='[&_input]:pr-16'>
-        <TextField
-            ref={ref}
-            fieldValue={props.value}
-            onChange={props.onChange}
-            onFocus={props.onFocus}
-            disabled={props.disabled}
-            autoComplete='off'
-            label={props.placeholder ?? ''}
-        />
+        <TextField ref={ref} fieldValue={props.value} {...props} autoComplete='off' label={props.placeholder ?? ''} />
     </div>
 ));
 

@@ -294,4 +294,44 @@ describe('SingleChoiceAutoCompleteField', () => {
         const options = await screen.findAllByRole('option');
         expect(options).toHaveLength(50);
     });
+
+    it('navigates options with the arrow keys', async () => {
+        mockUseAggregated.mockReturnValue({
+            data: {
+                data: [
+                    { testField: 'Option 1', count: 10 },
+                    { testField: 'Option 2', count: 20 },
+                    { testField: 'Option 3', count: 30 },
+                ],
+            },
+            isPending: false,
+            error: null,
+            mutate: vi.fn(),
+        });
+        render(
+            <SingleChoiceAutoCompleteField
+                field={field}
+                optionsProvider={{
+                    type: 'generic',
+                    lapisUrl,
+                    lapisSearchParameters,
+                    fieldName: field.name,
+                }}
+                setSomeFieldValues={setSomeFieldValues}
+            />,
+        );
+
+        const input = screen.getByLabelText('Test Field');
+        await userEvent.click(input);
+        const options = await screen.findAllByRole('option');
+        const optionIds = options.map((option) => option.id);
+
+        fireEvent.keyDown(input, { key: 'ArrowDown' });
+        const activeAfterFirstArrow = input.getAttribute('aria-activedescendant');
+        expect(optionIds).toContain(activeAfterFirstArrow);
+
+        fireEvent.keyDown(input, { key: 'ArrowDown' });
+        expect(input.getAttribute('aria-activedescendant')).not.toBe(activeAfterFirstArrow);
+        expect(optionIds).toContain(input.getAttribute('aria-activedescendant'));
+    });
 });

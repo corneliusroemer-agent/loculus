@@ -89,7 +89,7 @@ describe('HierarchicalField - lineage mode', () => {
         expect(screen.getByText('My Lineage')).toBeInTheDocument();
         const checkbox = screen.getByRole('checkbox');
         expect(checkbox).not.toBeChecked();
-        const textbox = screen.getByRole('textbox');
+        const textbox = screen.getByRole('combobox');
         expect(textbox).toHaveValue('initialValue');
     });
 
@@ -228,7 +228,7 @@ describe('HierarchicalField - lineage mode', () => {
 
         const checkbox = screen.getByRole('checkbox');
         expect(checkbox).toBeChecked();
-        const textbox = screen.getByRole('textbox');
+        const textbox = screen.getByRole('combobox');
         expect(textbox).toHaveValue('A.1');
 
         fireEvent.click(screen.getByText('reset'));
