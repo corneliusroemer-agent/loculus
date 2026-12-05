@@ -776,50 +776,19 @@ class InMemoryOrganismIndex(override val schema: QuerySchema, initialCapacity: I
         }
     }
 
+    /**
+     * Groups by one dense key: counts per key and first-seen order per 65536-id chunk (in parallel for large sets,
+     * else one pass over all ids), merged in chunk (= id) order.
+     */
     private fun aggregateSingleDense(ids: RoaringBitmap, source: GroupKeySource): List<AggregatedRow> {
-        if (ids.cardinality >= PARALLEL_MIN && source.denseRange <= MAX_PARALLEL_DENSE_RANGE) {
-            return aggregateSingleDenseParallel(ids, source)
-        }
-        val counts = LongArray(source.denseRange)
-        val order = IntArray(source.denseRange)
-        var groups = 0
-        if (source is StringColumn) {
-            forEachId(ids) { id ->
-                val k = source.code(id) + 1
-                if (counts[k]++ == 0L) order[groups++] = k
-            }
-        } else {
-            forEachId(ids) { id ->
-                val k = source.key(id).toInt()
-                if (counts[k]++ == 0L) order[groups++] = k
-            }
-        }
-        return (0 until groups).map { g ->
-            val k = order[g]
-            AggregatedRow(listOf(source.decode(k.toLong())), counts[k])
-        }
-    }
-
-    /** per-chunk counts and first-seen orders, merged in chunk (= id) order */
-    private fun aggregateSingleDenseParallel(ids: RoaringBitmap, source: GroupKeySource): List<AggregatedRow> {
         val range = source.denseRange
-        val parts = mapChunks(ids) { start, end ->
-            val counts = LongArray(range)
-            val order = IntArray(range)
-            var groups = 0
-            if (source is StringColumn) {
-                forEachIdIn(ids, start, end) { id ->
-                    val k = source.code(id) + 1
-                    if (counts[k]++ == 0L) order[groups++] = k
-                }
-            } else {
-                forEachIdIn(ids, start, end) { id ->
-                    val k = source.key(id).toInt()
-                    if (counts[k]++ == 0L) order[groups++] = k
-                }
-            }
-            Triple(counts, order, groups)
+        val parallel = ids.cardinality >= PARALLEL_MIN && range <= MAX_PARALLEL_DENSE_RANGE
+        val parts = if (parallel) {
+            mapChunks(ids) { start, end -> countDense(ids, start, end, source) }
+        } else {
+            listOf(countDense(ids, 0, -1, source))
         }
+        if (parts.size == 1) return denseRows(source, parts[0].first, parts[0].second, parts[0].third)
         val total = LongArray(range)
         val order = IntArray(range)
         var groups = 0
@@ -830,11 +799,34 @@ class InMemoryOrganismIndex(override val schema: QuerySchema, initialCapacity: I
                 total[k] += counts[k]
             }
         }
-        return (0 until groups).map { g ->
-            val k = order[g]
-            AggregatedRow(listOf(source.decode(k.toLong())), total[k])
-        }
+        return denseRows(source, total, order, groups)
     }
+
+    /** counts per dense key of the ids in [start, end) and the keys in first-seen order */
+    private fun countDense(ids: RoaringBitmap, start: Int, end: Int, source: GroupKeySource): Triple<LongArray, IntArray, Int> {
+        val counts = LongArray(source.denseRange)
+        val order = IntArray(source.denseRange)
+        var groups = 0
+        if (source is StringColumn) {
+            // the common case, without the virtual key() call
+            forEachIdIn(ids, start, end) { id ->
+                val k = source.code(id) + 1
+                if (counts[k]++ == 0L) order[groups++] = k
+            }
+        } else {
+            forEachIdIn(ids, start, end) { id ->
+                val k = source.key(id).toInt()
+                if (counts[k]++ == 0L) order[groups++] = k
+            }
+        }
+        return Triple(counts, order, groups)
+    }
+
+    private fun denseRows(source: GroupKeySource, counts: LongArray, order: IntArray, groups: Int) =
+        (0 until groups).map { g ->
+            val k = order[g]
+            AggregatedRow(listOf(source.decode(k.toLong())), counts[k])
+        }
 
     /** groups by several dense keys: per-chunk hash maps of the composite key, merged in chunk order */
     private fun aggregateDenseParallel(
