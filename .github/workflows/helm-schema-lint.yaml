@@ -35,3 +35,6 @@ jobs:
 
       - name: Test backend issuer config rendering
         run: bash kubernetes/test-backend-auth-config.sh
+
+      - name: Test that file categories stay out of search
+        run: bash kubernetes/test-file-category-fields.sh
