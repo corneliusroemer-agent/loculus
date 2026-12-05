@@ -133,6 +133,7 @@ groupTest.describe('Bulk sequence revision', () => {
             async () => {
                 // This revision must fail; the browser logs the 422 itself.
                 allowConsoleError(groupTest, 'responded with a status of 422');
+                allowConsoleError(groupTest, 'Accession versions are not in one of the states');
 
                 await revisionPage.goto(TEST_ORGANISM, groupId);
                 await revisionPage.uploadMetadataFile('revision_metadata.tsv', revisionMetadata);
