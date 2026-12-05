@@ -33,7 +33,7 @@ fields:
     orderOnDetailsPage: 5000
     enableSubstringSearch: true
     includeInDownloadsByDefault: true
-    definition: "The sample identifier provided by the submitter."
+    definition: "A short identifier for the sample, chosen by the submitter. It is shown on the sequence page and, when submitting sequences via file upload, it links each sequence to its metadata row: the sequence file headers must match the submissionId values in the metadata file."
   - name: isRevocation
     displayName: Is revocation
     type: boolean
