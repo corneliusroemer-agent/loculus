@@ -216,4 +216,42 @@ export class BulkSubmissionPage extends SubmissionPage {
         );
         await uploadFilesFromTmpDir(this.page, fileId, tmpDir, fileCount);
     }
+
+    /**
+     * Submits several single-segment entries in one bulk upload, on the group's submit page.
+     * Replaces looping over the single-entry form, which costs a page load and a submission
+     * round trip per entry.
+     */
+    async submitEntries(
+        groupId: number | string,
+        entries: BulkEntry[],
+        organism: string = 'ebola-sudan',
+    ): Promise<ReviewPage> {
+        await this.page.goto(`/${organism}/submission/${groupId}/submit`);
+        await this.uploadMetadataFile(
+            ['submissionId', 'geoLocCountry', 'sampleCollectionDate', 'authorAffiliations'],
+            entries.map((entry) => [
+                entry.submissionId,
+                entry.collectionCountry,
+                entry.collectionDate,
+                entry.authorAffiliations,
+            ]),
+        );
+        await this.uploadSequencesFile(
+            Object.fromEntries(entries.map((entry) => [entry.submissionId, entry.sequence])),
+        );
+        // Both files are parsed asynchronously; submitting earlier is rejected with a toast.
+        await this.page.getByTestId('discard_metadata_file').waitFor();
+        await this.page.getByTestId('discard_sequence_file').waitFor();
+        await this.acceptTerms();
+        return this.submitSequence();
+    }
 }
+
+export type BulkEntry = {
+    submissionId: string;
+    collectionCountry: string;
+    collectionDate: string;
+    authorAffiliations: string;
+    sequence: string;
+};

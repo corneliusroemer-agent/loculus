@@ -1,8 +1,19 @@
 import { expect } from '@playwright/test';
 import { test } from '../../fixtures/group.fixture';
 import { ReviewPage } from '../../pages/review.page';
-import { SingleSequenceSubmissionPage } from '../../pages/submission.page';
-import { createTestMetadata, createTestSequenceData } from '../../test-helpers/test-data';
+import { BulkSubmissionPage, SingleSequenceSubmissionPage } from '../../pages/submission.page';
+import {
+    createTestMetadata,
+    createTestSequenceData,
+    EBOLA_SUDAN_SHORT_SEQUENCE,
+} from '../../test-helpers/test-data';
+
+/** Three entries in a fresh group, so the review page's counts are exact. */
+const threeEntries = () =>
+    [0, 1, 2].map((i) => ({
+        ...createTestMetadata({ submissionId: `review-${Date.now()}-${i}` }),
+        sequence: EBOLA_SUDAN_SHORT_SEQUENCE,
+    }));
 
 test.describe('Review page functionality', () => {
     test('can navigate to review page via UI', async ({ page, groupId }) => {
@@ -36,20 +47,14 @@ test.describe('Review page functionality', () => {
 
     test('should allow bulk approval of sequences', async ({ page, groupId }) => {
         test.setTimeout(120_000);
-        const submissionPage = new SingleSequenceSubmissionPage(page);
-
-        // Submit 3 sequences to test bulk operations properly
-        for (let i = 0; i < 3; i++) {
-            await submissionPage.completeSubmission(createTestMetadata(), createTestSequenceData());
-        }
-
-        const reviewPage = new ReviewPage(page);
-        await reviewPage.goto(groupId);
+        const reviewPage = await new BulkSubmissionPage(page).submitEntries(
+            groupId,
+            threeEntries(),
+        );
         await reviewPage.waitForZeroProcessing();
 
         const beforeApproval = await reviewPage.getReviewPageOverview();
-        expect(beforeApproval.total).toBeGreaterThanOrEqual(3);
-        expect(beforeApproval.processed).toBeGreaterThanOrEqual(3);
+        expect(beforeApproval).toEqual({ processed: 3, total: 3 });
 
         await reviewPage.approveAll();
 
@@ -59,19 +64,14 @@ test.describe('Review page functionality', () => {
 
     test('should allow bulk discarding of sequences', async ({ page, groupId }) => {
         test.setTimeout(120_000);
-        const submissionPage = new SingleSequenceSubmissionPage(page);
-
-        // Submit 3 sequences to test bulk operations properly
-        for (let i = 0; i < 3; i++) {
-            await submissionPage.completeSubmission(createTestMetadata(), createTestSequenceData());
-        }
-
-        const reviewPage = new ReviewPage(page);
-        await reviewPage.goto(groupId);
+        const reviewPage = await new BulkSubmissionPage(page).submitEntries(
+            groupId,
+            threeEntries(),
+        );
         await reviewPage.waitForZeroProcessing();
 
         const beforeDiscarding = await reviewPage.getReviewPageOverview();
-        expect(beforeDiscarding.total).toBeGreaterThanOrEqual(3);
+        expect(beforeDiscarding).toEqual({ processed: 3, total: 3 });
 
         await reviewPage.discardAll();
 

@@ -6,14 +6,13 @@ import { SearchPage } from '../../pages/search.page';
 import { ReviewPage } from '../../pages/review.page';
 import { RevisionPage } from '../../pages/revision.page';
 import { NavigationPage } from '../../pages/navigation.page';
-import { SingleSequenceSubmissionPage } from '../../pages/submission.page';
+import { BulkSubmissionPage } from '../../pages/submission.page';
 import { waitForUrlReportingAlerts } from '../../utils/navigation-helpers';
 import {
     CCHF_S_SEGMENT_FULL_SEQUENCE,
     createFastaContent,
     createRevisionMetadataTsv,
     createTestMetadata,
-    createTestSequenceData,
     EBOLA_SUDAN_SHORT_SEQUENCE,
     removeWhitespaces,
 } from '../../test-helpers/test-data';
@@ -88,19 +87,14 @@ groupTest.describe('Bulk sequence revision', () => {
     groupTest('can revise multiple sequences via file upload', async ({ page, groupId }) => {
         groupTest.setTimeout(200_000);
 
-        const submissionPage = new SingleSequenceSubmissionPage(page);
         const timestamp = Date.now();
-
-        // TODO #5524 Optimize by using bulk submission instead of 3 sequential single submissions
-        for (let i = 0; i < SEQUENCES_TO_REVISE; i++) {
-            await submissionPage.completeSubmission(
-                createTestMetadata({ submissionId: `bulk-revise-${timestamp}-${i}` }),
-                createTestSequenceData(),
-            );
-        }
-
-        const reviewPage = new ReviewPage(page);
-        await reviewPage.goto(groupId);
+        const reviewPage = await new BulkSubmissionPage(page).submitEntries(
+            groupId,
+            Array.from({ length: SEQUENCES_TO_REVISE }, (_, i) => ({
+                ...createTestMetadata({ submissionId: `bulk-revise-${timestamp}-${i}` }),
+                sequence: EBOLA_SUDAN_SHORT_SEQUENCE,
+            })),
+        );
         await reviewPage.waitForZeroProcessing();
         await reviewPage.releaseValidSequences();
 
@@ -132,7 +126,7 @@ groupTest.describe('Bulk sequence revision', () => {
         await reviewPage.waitForZeroProcessing();
 
         const overview = await reviewPage.getReviewPageOverview();
-        expect(overview.total).toBeGreaterThanOrEqual(SEQUENCES_TO_REVISE);
+        expect(overview).toEqual({ processed: SEQUENCES_TO_REVISE, total: SEQUENCES_TO_REVISE });
 
         await groupTest.step(
             'reject second revision before approval, error message displayed correctly',

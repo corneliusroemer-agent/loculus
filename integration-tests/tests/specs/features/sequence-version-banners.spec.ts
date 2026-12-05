@@ -3,7 +3,7 @@ import { test } from '../../fixtures/group.fixture';
 import { EditPage } from '../../pages/edit.page';
 import { ReviewPage } from '../../pages/review.page';
 import { SearchPage } from '../../pages/search.page';
-import { SingleSequenceSubmissionPage } from '../../pages/submission.page';
+import { BulkSubmissionPage, SingleSequenceSubmissionPage } from '../../pages/submission.page';
 import { SequenceDetailPage } from '../../pages/sequence-detail.page';
 import { randomUUID } from 'crypto';
 import { reloadUntilVisible } from '../../utils/reload-helpers';
@@ -42,34 +42,27 @@ test.describe('Sequence version banners', () => {
         groupId,
     }) => {
         test.setTimeout(420_000);
-        void groupId;
 
         const uuid = randomUUID();
-        const submissionPage = new SingleSequenceSubmissionPage(page);
         const search = new SearchPage(page);
 
         // Submit two sequences - one to revise, one to revoke
-        await page.goto('/');
-        await submissionPage.completeSubmission(
+        const reviewPage = await new BulkSubmissionPage(page).submitEntries(groupId, [
             {
                 submissionId: 'to-revise',
                 collectionCountry: 'France',
                 collectionDate: '2023-01-01',
                 authorAffiliations: uuid,
+                sequence: TEST_SEQUENCE,
             },
-            { main: TEST_SEQUENCE },
-        );
-
-        await page.goto('/');
-        const reviewPage = await submissionPage.completeSubmission(
             {
                 submissionId: 'to-revoke',
                 collectionCountry: 'Germany',
                 collectionDate: '2023-01-02',
                 authorAffiliations: uuid,
+                sequence: TEST_SEQUENCE,
             },
-            { main: TEST_SEQUENCE },
-        );
+        ]);
 
         // Release both sequences
         await reviewPage.waitForZeroProcessing();
@@ -140,6 +133,27 @@ test.describe('Sequence version banners', () => {
         const revisedAccessionVersion = `${toReviseAccession}.2`;
         await detailPage.goto(revisedAccessionVersion);
         await detailPage.expectNoNotLatestVersionBanner();
+
+        await test.step('hidden versions and revocations can be searched for', async () => {
+            // Default search shows only latest, non-revocation versions: the revision.
+            await search.ebolaSudan();
+            await search.enableSearchFields('Author affiliations', 'Version status');
+            await search.fill('Author affiliations', uuid);
+            await search.expectSequenceCount(1);
+            // Clearing the version status adds both v1s (the revocation stays hidden).
+            await search.clearSelect('Version status');
+            await search.expectSequenceCount(3);
+            await search.select('Collection country', 'France');
+            await search.expectSequenceCount(2);
+
+            await search.resetSearchForm();
+            await search.enableSearchFields('Is revocation');
+            await search.select('Is revocation', 'true');
+            await search.fill('Accession', toRevokeAccession, true);
+            await expect(
+                page.getByRole('link', { name: revocationAccessionVersion }),
+            ).toBeVisible();
+        });
 
         // Restore the revoked German sequence
         await detailPage.goto(revocationAccessionVersion);

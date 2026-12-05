@@ -5,8 +5,9 @@ import {
     CCHF_L_SEGMENT_FULL_SEQUENCE,
     CCHF_M_SEGMENT_FULL_SEQUENCE,
     CCHF_S_SEGMENT_FULL_SEQUENCE,
+    removeWhitespaces,
 } from '../../test-helpers/test-data';
-import fs from 'fs';
+import { SequenceDetailPage } from '../../pages/sequence-detail.page';
 
 test.describe('Multi-segment multi-reference submission flow', () => {
     test('submit single sequence, edit and release', async ({ page, groupId }) => {
@@ -50,23 +51,30 @@ test.describe('Multi-segment multi-reference submission flow', () => {
             page.getByTestId('sequence-preview-modal').getByText('Length L'),
         ).toBeVisible();
 
-        await page.goto(`/seq/${firstAccessionVersion.accessionVersion}`);
-        await expect(
-            page.getByRole('heading', { name: firstAccessionVersion.accessionVersion }),
-        ).toBeVisible();
+        const detailPage = new SequenceDetailPage(page);
+        await detailPage.goto(firstAccessionVersion.accessionVersion);
 
-        await page.getByTestId('metadata-download-dropdown').click();
-        const downloadPromise = page.waitForEvent('download');
-        await page.getByRole('link', { name: 'Download FASTA' }).click();
-        const download = await downloadPromise;
+        // The edit's values reached the released entry, next to the unedited ones.
+        expect(await detailPage.downloadMetadata()).toEqual(
+            expect.objectContaining({
+                accessionVersion: firstAccessionVersion.accessionVersion,
+                authors: 'Integration, Test',
+                authorAffiliations: 'Research Lab, University',
+                geoLocCountry: 'Laos',
+                sampleCollectionDate: '2023-10-15',
+            }),
+        );
 
-        const downloadPath = await download.path();
-        expect(downloadPath).toBeTruthy();
-
-        const fileContent = fs.readFileSync(downloadPath, 'utf8');
-        const lines = fileContent.trim().split('\n');
-
-        expect(lines.length).toBe(4);
+        // The two segments added on the edit page, not the discarded original.
+        const fasta = await detailPage.downloadFasta();
+        expect(Object.values(fasta).sort()).toEqual(
+            [CCHF_S_SEGMENT_FULL_SEQUENCE, CCHF_L_SEGMENT_FULL_SEQUENCE]
+                .map(removeWhitespaces)
+                .sort(),
+        );
+        for (const header of Object.keys(fasta)) {
+            expect(header).toContain(firstAccessionVersion.accessionVersion);
+        }
     });
 
     test('revoke a sequence', async ({ page, groupId }) => {
