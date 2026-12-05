@@ -145,9 +145,7 @@ const lastTimeBannerWasClosed = Astro.cookies.get('lastTimeBannerWasClosed')?.va
             // Loaded only where the instance enabled usage events, so other instances download nothing extra.
             const usageMeta = document.querySelector('meta[name="loculus-usage-events"]');
             if (usageMeta !== null) {
-                void import('../usage/startUsageCapture').then(({ startUsageCapture }) =>
-                    startUsageCapture(),
-                );
+                void import('../usage/startUsageCapture').then(({ startUsageCapture }) => startUsageCapture());
             }
         </script>
     </body>
