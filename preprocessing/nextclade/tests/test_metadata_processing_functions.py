@@ -601,6 +601,24 @@ test_case_definitions = [
         expected_warnings=[],
     ),
     Case(
+        name="decomposed_diacritics_in_authors",
+        input_metadata={
+            "name_required": "name",
+            "ncbi_required_collection_date": "2022-11-01",
+            # NFD: base letter followed by a combining mark, e.g. "e" + U+0301
+            "authors": "Pe\u0301rez, Jose\u0301; Mu\u0308ller, Zoe\u0308",
+        },
+        accession_id="13",
+        expected_metadata={
+            "name_required": "name",
+            "required_collection_date": "2022-11-01",
+            "concatenated_string": "LOC_13.1/2022-11-01",
+            "authors": "Pérez, José; Müller, Zoë",
+        },
+        expected_errors=[],
+        expected_warnings=[],
+    ),
+    Case(
         name="nan_float",
         input_metadata={
             "percentage_float": "NaN",

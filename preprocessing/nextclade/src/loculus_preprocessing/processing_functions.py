@@ -794,6 +794,8 @@ class ProcessingFunctions:
 
         if not authors:
             return RawProcessingResult()
+        # Decomposed accents ("e" + U+0301) would fail the precomposed-letter checks below
+        authors = unicodedata.normalize("NFC", authors)
         errors, warnings = check_latin_characters(authors)
         if errors or warnings:
             return RawProcessingResult(warnings=warnings, errors=errors)
