@@ -18,6 +18,34 @@ export type OrganismStatistics = {
 type OrganismStatisticsMap = Map<string, OrganismStatistics>;
 
 const TIMEOUT_MS = 500;
+const CACHE_TTL_MS = 60_000;
+
+type CacheEntry = { expiresAt: number; value: Promise<unknown> };
+const cache = new Map<string, CacheEntry>();
+
+/**
+ * Shares one LAPIS request per key between concurrent page views and reuses its result for CACHE_TTL_MS.
+ * A request that fails (resolves to undefined) is dropped from the cache, so the next view retries.
+ * A request that outlives the page's timeout keeps running and fills the cache for later views.
+ */
+const cached = <T>(key: string, fetch: () => Promise<T | undefined>): Promise<T | undefined> => {
+    const now = Date.now();
+    const hit = cache.get(key);
+    if (hit !== undefined && hit.expiresAt > now) {
+        return hit.value as Promise<T | undefined>;
+    }
+    const value = fetch().catch(() => undefined);
+    const entry = { expiresAt: now + CACHE_TTL_MS, value };
+    cache.set(key, entry);
+    void value.then((result) => {
+        if (result === undefined && cache.get(key) === entry) {
+            cache.delete(key);
+        }
+    });
+    return value;
+};
+
+export const clearOrganismStatisticsCache = () => cache.clear();
 
 export const getOrganismStatisticsMap = async (
     organismNames: string[],
@@ -34,25 +62,37 @@ export const getOrganismStatisticsMap = async (
 };
 
 const getOrganismStatistics = async (organism: string, numberDaysAgo: number): Promise<OrganismStatistics> => {
-    const [{ total, lastUpdatedAt }, recent] = await Promise.all([
-        withTimeout(getTotalAndLastUpdatedAt(organism), TIMEOUT_MS, { total: -1, lastUpdatedAt: undefined }),
-        withTimeout(getRecent(organism, numberDaysAgo), TIMEOUT_MS, 0),
+    const [totalAndLastUpdatedAt, recent] = await Promise.all([
+        withTimeout(
+            cached(`total:${organism}`, () => getTotalAndLastUpdatedAt(organism)),
+            TIMEOUT_MS,
+            'timeout' as const,
+        ),
+        withTimeout(
+            cached(`recent:${organism}:${numberDaysAgo}`, () => getRecent(organism, numberDaysAgo)),
+            TIMEOUT_MS,
+            0,
+        ),
     ]);
+    const { total, lastUpdatedAt } =
+        totalAndLastUpdatedAt === 'timeout'
+            ? { total: -1, lastUpdatedAt: undefined }
+            : (totalAndLastUpdatedAt ?? { total: 0, lastUpdatedAt: undefined });
     return {
         totalSequences: total,
-        recentSequences: recent,
+        recentSequences: recent ?? 0,
         lastUpdatedAt,
     };
 };
 
-const withTimeout = <T>(promise: Promise<T>, ms: number, defaultValue: T): Promise<T> => {
-    const timeout = new Promise<T>((resolve) => setTimeout(() => resolve(defaultValue), ms));
+const withTimeout = <T, D>(promise: Promise<T>, ms: number, defaultValue: D): Promise<T | D> => {
+    const timeout = new Promise<D>((resolve) => setTimeout(() => resolve(defaultValue), ms));
     return Promise.race([promise, timeout]);
 };
 
 const getTotalAndLastUpdatedAt = async (
     organism: string,
-): Promise<{ total: number; lastUpdatedAt: DateTime | undefined }> => {
+): Promise<{ total: number; lastUpdatedAt: DateTime | undefined } | undefined> => {
     const client = LapisClient.createForOrganism(organism);
     return (
         await client.call('aggregated', {
@@ -66,10 +106,7 @@ const getTotalAndLastUpdatedAt = async (
                 zone: FixedOffsetZone.utcInstance,
             }),
         }))
-        .unwrapOr({
-            total: 0,
-            lastUpdatedAt: undefined,
-        });
+        .unwrapOr(undefined);
 };
 
 const hasEarliestReleaseDateField = (organism: string): boolean =>
@@ -98,25 +135,22 @@ const getRecentFilter = (organism: string, numberDaysAgo: number): Record<string
  * This trade-off allows for a simpler, more efficient query
  * without needing to fetch individual accession lists.
  */
-const getRecent = async (organism: string, numberDaysAgo: number): Promise<number> => {
+const getRecent = async (organism: string, numberDaysAgo: number): Promise<number | undefined> => {
     const recentFilter = getRecentFilter(organism, numberDaysAgo);
     const client = LapisClient.createForOrganism(organism);
-    const recentlyReleasedTotal = (
-        await client.call('aggregated', {
+    const [recentlyReleased, recentlyReleasedThenRevoked] = await Promise.all([
+        client.call('aggregated', {
             ...recentFilter,
             version: 1,
-        })
-    )
-        .map((x) => x.data[0].count)
-        .unwrapOr(0);
-    const recentlyReleasedThenRevokedTotal = (
-        await client.call('aggregated', {
+        }),
+        client.call('aggregated', {
             ...recentFilter,
             version: 1,
             [VERSION_STATUS_FIELD]: versionStatuses.revoked,
-        })
-    )
-        .map((x) => x.data[0].count)
-        .unwrapOr(0);
-    return recentlyReleasedTotal - recentlyReleasedThenRevokedTotal;
+        }),
+    ]);
+    if (recentlyReleased.isErr() || recentlyReleasedThenRevoked.isErr()) {
+        return undefined;
+    }
+    return recentlyReleased.value.data[0].count - recentlyReleasedThenRevoked.value.data[0].count;
 };
