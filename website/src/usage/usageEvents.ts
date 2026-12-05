@@ -1,48 +1,50 @@
 import { z } from 'zod';
 
 /**
- * Anonymous usage events sent by the browser when `enableUsageEvents` is on.
- * Each event carries only bounded, non-personal values: a page path with identifiers replaced,
- * schema field names (never the values typed into them), and download options.
- * No user, session or device identifier exists, so events cannot be joined into a visit.
+ * Usage events sent by the browser to `/api/usage-event` when `enableUsageEvents` is on.
+ * All events share one envelope, so adding an event needs no server change:
+ * the server checks shape and size, adds what it knows (user, client class) and writes one log line per event.
  */
 
-const MAX_PAGE_LENGTH = 200;
-const MAX_FIELDS = 50;
-const fieldName = z.string().regex(/^[A-Za-z0-9_.-]{1,80}$/);
-const page = z.string().max(MAX_PAGE_LENGTH);
+export const MAX_EVENTS_PER_BATCH = 50;
+/** Size cap for one beacon body. */
+export const MAX_USAGE_BATCH_BYTES = 64 * 1024;
+const MAX_STRING = 2000;
 
-export const usageEvent = z.discriminatedUnion('event', [
-    z.object({ event: z.literal('pageview'), page }),
-    z.object({ event: z.literal('search_filters'), page, fields: z.array(fieldName).max(MAX_FIELDS) }),
-    z.object({ event: z.literal('search_ready'), page, ms: z.number().int().min(0).max(600_000) }),
-    z.object({ event: z.literal('search_error'), page, endpoint: z.enum(['aggregated', 'details']) }),
-    z.object({
-        event: z.literal('download'),
-        page,
-        dataType: z.enum([
-            'metadata',
-            'unalignedNucleotideSequences',
-            'alignedNucleotideSequences',
-            'alignedAminoAcidSequences',
-        ]),
-        dataFormat: z.string().regex(/^[a-z]{1,12}$/).optional(),
-        compression: z.enum(['none', 'gzip', 'zstd']),
-        includeRestricted: z.boolean(),
-        selection: z.enum(['filter', 'selected']),
-        method: z.enum(['GET', 'POST']),
-    }),
+const propertyValue = z.union([
+    z.string().max(MAX_STRING),
+    z.number(),
+    z.boolean(),
+    z.null(),
+    z.array(z.string().max(MAX_STRING)).max(100),
 ]);
+export type UsagePropertyValue = z.infer<typeof propertyValue>;
+export type UsageProperties = Record<string, UsagePropertyValue>;
+
+export const usageEvent = z.object({
+    event: z.string().regex(/^[a-z][a-z0-9_]{0,49}$/),
+    /** Random id per browser tab (sessionStorage); groups the events of one visit. */
+    sessionId: z.string().regex(/^[A-Za-z0-9-]{8,64}$/),
+    /** Milliseconds since the page started loading. */
+    t: z.number().min(0),
+    /** Path and query of the page the event happened on. */
+    url: z.string().max(MAX_STRING),
+    referrer: z.string().max(MAX_STRING).optional(),
+    props: z.record(z.string().max(80), propertyValue).optional(),
+});
 export type UsageEvent = z.infer<typeof usageEvent>;
 
-/** Size cap for a beacon body; real events are well under 1 KB. */
-export const MAX_USAGE_EVENT_BYTES = 4096;
+export const usageEventBatch = z.object({
+    events: z.array(usageEvent).min(1).max(MAX_EVENTS_PER_BATCH),
+});
+export type UsageEventBatch = z.infer<typeof usageEventBatch>;
 
 const accessionLike = /^[A-Z][A-Z0-9]*(_[A-Z0-9]+)+(\.\d+)?(\.[a-z]+)?$/;
 const numeric = /^\d+$/;
+const MAX_PAGE_LENGTH = 200;
 
 /**
- * Turns a URL path into a low-cardinality page name: accessions, numeric ids and long segments
+ * Turns a URL path into a low-cardinality page name for aggregation: accessions, numeric ids and odd segments
  * become placeholders, so `/seq/PP_0012AB3.2` and `/group/17/` count as `/seq/:accession` and `/group/:id`.
  */
 export function normalizePagePath(pathname: string): string {
@@ -50,7 +52,7 @@ export function normalizePagePath(pathname: string): string {
         .split('/')
         .filter((segment) => segment !== '')
         .map((segment) => {
-            let decoded = segment;
+            let decoded: string;
             try {
                 decoded = decodeURIComponent(segment);
             } catch {

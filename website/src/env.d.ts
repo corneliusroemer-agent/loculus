@@ -20,5 +20,9 @@ type Session = {
 declare namespace App {
     interface Locals {
         session?: Session;
+        /** Set by requestLoggingMiddleware; echoed as X-Request-Id. */
+        requestId?: string;
+        /** Set by catchErrorMiddleware when it turned an exception into a redirect to /500. */
+        unhandledError?: boolean;
     }
 }

@@ -8,7 +8,12 @@ export const catchErrorMiddleware = defineMiddleware(async (context, next) => {
     try {
         return await next();
     } catch (error) {
-        logger.error(`Error for path (${context.url.pathname}): ${error}`);
+        context.locals.unhandledError = true;
+        logger.error(`Error for path (${context.url.pathname}): ${error}`, {
+            requestId: context.locals.requestId,
+            path: context.url.pathname,
+            stack: error instanceof Error ? error.stack : undefined,
+        });
         return context.redirect('/500');
     }
 });
