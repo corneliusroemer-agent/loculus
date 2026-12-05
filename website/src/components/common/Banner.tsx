@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 
 import { Button } from './Button';
 
@@ -15,8 +15,11 @@ export const Banner: React.FC<BannerProps> = ({
     serverTime,
     cookieName = 'lastTimeBannerWasClosed',
 }) => {
+    const [isDismissed, setIsDismissed] = useState(false);
+
     const timeToKeepBannerClosed = 1000 * 60 * 60 * 24;
     if (
+        isDismissed ||
         message === undefined ||
         (lastTimeBannerWasClosed !== undefined && lastTimeBannerWasClosed + timeToKeepBannerClosed > serverTime)
     ) {
@@ -26,9 +29,11 @@ export const Banner: React.FC<BannerProps> = ({
     const initialClientTime = Date.now();
     const serverClientOffset = serverTime - initialClientTime;
 
+    // The cookie keeps the banner hidden on subsequent page loads; hide it right away without
+    // reloading, as a reload would abort anything in progress on the page (e.g. a submission).
     const setBannerClosed = () => {
         document.cookie = `${cookieName}=${Date.now() + serverClientOffset}; max-age=${60 * 60 * 24 * 365}`;
-        window.location.reload();
+        setIsDismissed(true);
     };
 
     return (

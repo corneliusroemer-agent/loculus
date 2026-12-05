@@ -60,7 +60,10 @@ export const ExistingGroupsModal: FC<ExistingGroupsModalProps> = ({
                 </table>
             </div>
 
-            <div className='mt-4 flex justify-center'>
+            <div className='mt-4 flex justify-center gap-4'>
+                <Button type='button' variant='neutral' onClick={onClose} disabled={isSubmitting}>
+                    Cancel
+                </Button>
                 <Button
                     type='button'
                     variant='primary'
