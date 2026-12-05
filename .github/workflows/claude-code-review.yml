@@ -44,9 +44,11 @@ jobs:
           cache: npm
           cache-dependency-path: website/package-lock.json
 
+      # No install scripts: a dependency's postinstall could write to
+      # GITHUB_ENV and so reach the Claude step. The website needs none.
       - name: Install website dependencies
         working-directory: website
-        run: npm ci --no-audit --no-fund
+        run: npm ci --no-audit --no-fund --ignore-scripts
 
       - uses: actions/setup-java@v6
         with:
@@ -55,9 +57,19 @@ jobs:
 
       - uses: astral-sh/setup-uv@v7
 
+      # The PR must not steer its own review: the instructions come from the
+      # base branch, and no CLAUDE.md, AGENTS.md or skill from the PR's tree is
+      # loaded (the action restores only the top-level ones from the base).
+      - name: Take the review instructions from the base branch
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: git show "$BASE_SHA:.github/claude-review-instructions.md" > "$RUNNER_TEMP/claude-review-instructions.md"
+
       - name: Review
         id: review
         uses: anthropics/claude-code-action@v1
+        env:
+          CLAUDE_CODE_DISABLE_CLAUDE_MDS: "1"
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ secrets.GITHUB_TOKEN }}
@@ -67,12 +79,16 @@ jobs:
             REPO: ${{ github.repository }}
             PR NUMBER: ${{ github.event.pull_request.number }}
 
-            Review this pull request. Follow `.github/claude-review-instructions.md` in this checkout.
+            BASE COMMIT: ${{ github.event.pull_request.base.sha }}
+
+            Review this pull request, following the review instructions in your system prompt.
           # Full tool access inside the throwaway runner; the token permissions
           # above are the boundary. The deny rules keep the reviewer to commenting.
           claude_args: |
             --model opus
             --max-turns 40
+            --append-system-prompt-file ${{ runner.temp }}/claude-review-instructions.md
+            --disable-slash-commands
             --dangerously-skip-permissions
             --disallowedTools "Bash(gh pr merge:*)" "Bash(gh pr review:*)" "Bash(gh pr close:*)" "Bash(gh pr edit:*)" "Bash(gh pr ready:*)" "Bash(git push:*)"
 
