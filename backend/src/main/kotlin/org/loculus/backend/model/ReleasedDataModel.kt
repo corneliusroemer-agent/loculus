@@ -19,6 +19,7 @@ import org.loculus.backend.config.FileUrlType
 import org.loculus.backend.service.datauseterms.DATA_USE_TERMS_TABLE_NAME
 import org.loculus.backend.service.files.S3Service
 import org.loculus.backend.service.groupmanagement.GROUPS_TABLE_NAME
+import org.loculus.backend.service.submission.CompressedSequence
 import org.loculus.backend.service.submission.METADATA_UPLOAD_AUX_TABLE_NAME
 import org.loculus.backend.service.submission.RawProcessedData
 import org.loculus.backend.service.submission.SEQUENCE_ENTRIES_PREPROCESSED_DATA_TABLE_NAME
@@ -34,6 +35,7 @@ import org.loculus.backend.types.FileCategoryFilesMap
 import org.loculus.backend.types.FileIdAndNameAndReadUrl
 import org.loculus.backend.types.MetadataMap
 import org.loculus.backend.types.Organism
+import org.loculus.backend.types.ProcessedData
 import org.loculus.backend.types.ReleasedData
 import org.loculus.backend.types.VersionStatus
 import org.loculus.backend.utils.Accession
@@ -48,6 +50,8 @@ import org.springframework.web.util.UriUtils.encodePathSegment
 import java.nio.charset.StandardCharsets
 
 private val log = KotlinLogging.logger { }
+
+private const val STREAMING_PROGRESS_LOG_INTERVAL = 100_000L
 
 val RELEASED_DATA_RELATED_TABLES: List<String> =
     listOf(
@@ -82,7 +86,7 @@ open class ReleasedDataModel(
         }
 
         log.info { "Starting to stream released submissions for organism $organism" }
-        return submissionDatabaseService.streamReleasedSubmissions(organism)
+        val released = submissionDatabaseService.streamReleasedSubmissions(organism)
             .map {
                 computeAdditionalMetadataFields(
                     it,
@@ -92,6 +96,80 @@ open class ReleasedDataModel(
                     organism,
                 )
             }
+        return withStreamingProgressLog(released, organism)
+    }
+
+    private fun <T> withStreamingProgressLog(entries: Sequence<T>, organism: Organism): Sequence<T> = sequence {
+        val start = System.nanoTime()
+        var streamed = 0L
+        fun rate() = streamed / ((System.nanoTime() - start) / 1e9).coerceAtLeast(1e-3)
+        for (entry in entries) {
+            yield(entry)
+            streamed++
+            if (streamed % STREAMING_PROGRESS_LOG_INTERVAL == 0L) {
+                log.info { "Streamed $streamed released entries of $organism (${rate().toLong()}/s)" }
+            }
+        }
+        log.info { "Finished streaming $streamed released entries of $organism (${rate().toLong()}/s)" }
+    }
+
+    /**
+     * The released data of [organism] exactly as [getReleasedData] computes it (same entries, same order, same
+     * metadata), but with the sequences still compressed as stored. Used by the query engine projection.
+     *
+     * Must be consumed within a transaction.
+     *
+     * @param accessions if given, only (all released versions of) these accessions are returned
+     */
+    fun streamReleasedDataWithCompressedSequences(
+        organism: Organism,
+        accessions: Collection<Accession>? = null,
+    ): Sequence<ReleasedDataWithCompressedSequences> {
+        val earliestReleaseDateConfig = backendConfig.getInstanceConfig(organism).schema.earliestReleaseDate
+        val finder = if (earliestReleaseDateConfig.enabled) {
+            EarliestReleaseDateFinder(earliestReleaseDateConfig.externalFields)
+        } else {
+            null
+        }
+
+        val rows: Sequence<Pair<RawProcessedData, ProcessedData<CompressedSequence>>>
+        val latestVersions: Map<Accession, Version>
+        val latestRevocationVersions: Map<Accession, Version>
+        if (accessions == null) {
+            latestVersions = submissionDatabaseService.getLatestVersions(organism)
+            latestRevocationVersions = submissionDatabaseService.getLatestRevocationVersions(organism)
+            rows = submissionDatabaseService.streamReleasedSubmissionsWithCompressedSequences(organism)
+        } else {
+            // all released versions of the accessions are fetched anyway: derive the latest (revocation) versions
+            // from them instead of querying them separately (same filter as getLatestVersions and
+            // getLatestRevocationVersions)
+            val fetched = submissionDatabaseService
+                .streamReleasedSubmissionsWithCompressedSequences(organism, accessions)
+                .toList()
+            latestVersions = fetched.groupBy { it.first.accession }
+                .mapValues { (_, versions) -> versions.maxOf { it.first.version } }
+            latestRevocationVersions = fetched.filter { it.first.isRevocation }
+                .groupBy { it.first.accession }
+                .mapValues { (_, versions) -> versions.maxOf { it.first.version } }
+            rows = fetched.asSequence()
+        }
+
+        return rows.map { (rawProcessedData, compressedData) ->
+            val releasedData = computeAdditionalMetadataFields(
+                rawProcessedData,
+                latestVersions,
+                latestRevocationVersions,
+                finder,
+                organism,
+            )
+            ReleasedDataWithCompressedSequences(
+                accession = rawProcessedData.accession,
+                version = rawProcessedData.version,
+                isRevocation = rawProcessedData.isRevocation,
+                metadata = releasedData.metadata,
+                sequences = compressedData,
+            )
+        }
     }
 
     /**
@@ -141,7 +219,6 @@ open class ReleasedDataModel(
         return lastUpdateTime
     }
 
-    /** ETag for the last relevant database write. */
     @Transactional(readOnly = true)
     open fun getLastDatabaseWriteETag(
         tableNames: List<String>? = null,
@@ -151,7 +228,8 @@ open class ReleasedDataModel(
         "\"${getLastDatabaseWrite(tableNames, organism, pipelineVersion)}\""
 
     /**
-     * Same as [getLastDatabaseWriteETag], but also includes the current date.
+     * ETag for the last write to [tableNames] that affects [organism] at its current pipeline version, plus the current
+     * date.
      * Useful because RESTRICTED entries can lapse to OPEN with no database write, so an ETag based on write
      * timestamps alone would keep serving 304s past the `restrictedUntil` date.
      */
@@ -321,3 +399,15 @@ open class ReleasedDataModel(
         return VersionStatus.REVISED
     }
 }
+
+/**
+ * A released entry as returned by get-released-data ([metadata]), with its sequences and insertions as stored
+ * (compressed, filtered to the reference genome's segments and genes).
+ */
+class ReleasedDataWithCompressedSequences(
+    val accession: Accession,
+    val version: Version,
+    val isRevocation: Boolean,
+    val metadata: MetadataMap,
+    val sequences: ProcessedData<CompressedSequence>,
+)

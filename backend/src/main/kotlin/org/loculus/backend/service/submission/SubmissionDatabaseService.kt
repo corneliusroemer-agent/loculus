@@ -15,6 +15,7 @@ import org.jetbrains.exposed.v1.core.JoinType
 import org.jetbrains.exposed.v1.core.LongColumnType
 import org.jetbrains.exposed.v1.core.Op
 import org.jetbrains.exposed.v1.core.QueryParameter
+import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.SortOrder
 import org.jetbrains.exposed.v1.core.TextColumnType
 import org.jetbrains.exposed.v1.core.VarCharColumnType
@@ -1041,63 +1042,109 @@ class SubmissionDatabaseService(
     }
 
     // Make sure to keep in sync with countReleasedSubmissions query
-    fun streamReleasedSubmissions(organism: Organism): Sequence<RawProcessedData> = SequenceEntriesView.join(
-        DataUseTermsTable,
-        JoinType.LEFT,
-        additionalConstraint = {
-            (SequenceEntriesView.accessionColumn eq DataUseTermsTable.accessionColumn) and
-                (DataUseTermsTable.isNewestDataUseTerms)
-        },
+    fun streamReleasedSubmissions(organism: Organism): Sequence<RawProcessedData> =
+        releasedSubmissionsQuery(organism, accessions = null)
+            .map { row ->
+                toRawProcessedData(
+                    row,
+                    when (val processedData = row[SequenceEntriesView.jointDataColumn]) {
+                        null -> emptyProcessedDataProvider.provide(organism)
+                        else -> processedDataPostprocessor.retrieveFromStoredValue(processedData, organism)
+                    },
+                )
+            }
+
+    /**
+     * Like [streamReleasedSubmissions] (same rows, same order, same metadata), but without decompressing the
+     * sequences: [RawProcessedData.processedData] of the returned entries has no sequences, the (still compressed)
+     * sequences and insertions are returned as second element, filtered to the sequences of the reference genome.
+     *
+     * @param accessions if given, only entries of these accessions are returned
+     */
+    fun streamReleasedSubmissionsWithCompressedSequences(
+        organism: Organism,
+        accessions: Collection<Accession>? = null,
+    ): Sequence<Pair<RawProcessedData, ProcessedData<CompressedSequence>>> =
+        releasedSubmissionsQuery(organism, accessions)
+            .map { row ->
+                val compressed = when (val processedData = row[SequenceEntriesView.jointDataColumn]) {
+                    null -> emptyProcessedDataProvider.provideCompressed(organism)
+
+                    else -> processedDataPostprocessor.retrieveFromStoredValueWithoutDecompressing(
+                        processedData,
+                        organism,
+                    )
+                }
+                val withoutSequences = ProcessedData<GeneticSequence>(
+                    metadata = compressed.metadata,
+                    unalignedNucleotideSequences = emptyMap(),
+                    alignedNucleotideSequences = emptyMap(),
+                    nucleotideInsertions = compressed.nucleotideInsertions,
+                    alignedAminoAcidSequences = emptyMap(),
+                    aminoAcidInsertions = compressed.aminoAcidInsertions,
+                    sequenceNameToFastaId = compressed.sequenceNameToFastaId,
+                    files = compressed.files,
+                )
+                toRawProcessedData(row, withoutSequences) to compressed
+            }
+
+    private fun releasedSubmissionsQuery(organism: Organism, accessions: Collection<Accession>?) =
+        SequenceEntriesView.join(
+            DataUseTermsTable,
+            JoinType.LEFT,
+            additionalConstraint = {
+                (SequenceEntriesView.accessionColumn eq DataUseTermsTable.accessionColumn) and
+                    (DataUseTermsTable.isNewestDataUseTerms)
+            },
+        )
+            .select(
+                SequenceEntriesView.accessionColumn,
+                SequenceEntriesView.versionColumn,
+                SequenceEntriesView.isRevocationColumn,
+                SequenceEntriesView.jointDataColumn,
+                SequenceEntriesView.submitterColumn,
+                SequenceEntriesView.groupIdColumn,
+                SequenceEntriesView.submittedAtTimestampColumn,
+                SequenceEntriesView.releasedAtTimestampColumn,
+                SequenceEntriesView.submissionIdColumn,
+                SequenceEntriesView.pipelineVersionColumn,
+                DataUseTermsTable.dataUseTermsTypeColumn,
+                DataUseTermsTable.restrictedUntilColumn,
+                DataUseTermsTable.changeDateColumn,
+            )
+            .where {
+                val released = SequenceEntriesView.statusIs(Status.APPROVED_FOR_RELEASE) and
+                    SequenceEntriesView.organismIs(organism)
+                when (accessions) {
+                    null -> released
+                    else -> released and (SequenceEntriesView.accessionColumn inList accessions)
+                }
+            }
+            .orderBy(
+                SequenceEntriesView.accessionColumn to SortOrder.ASC,
+                SequenceEntriesView.versionColumn to SortOrder.ASC,
+            )
+            .fetchSize(streamBatchSize)
+            .asSequence()
+
+    private fun toRawProcessedData(row: ResultRow, processedData: ProcessedData<GeneticSequence>) = RawProcessedData(
+        accession = row[SequenceEntriesView.accessionColumn],
+        version = row[SequenceEntriesView.versionColumn],
+        isRevocation = row[SequenceEntriesView.isRevocationColumn],
+        submitter = row[SequenceEntriesView.submitterColumn],
+        groupId = row[SequenceEntriesView.groupIdColumn],
+        groupName = GroupEntity[row[SequenceEntriesView.groupIdColumn]].groupName,
+        submissionId = row[SequenceEntriesView.submissionIdColumn],
+        processedData = processedData,
+        pipelineVersion = row[SequenceEntriesView.pipelineVersionColumn]!!,
+        submittedAtTimestamp = row[SequenceEntriesView.submittedAtTimestampColumn],
+        releasedAtTimestamp = row[SequenceEntriesView.releasedAtTimestampColumn]!!,
+        dataUseTerms = DataUseTerms.fromParameters(
+            DataUseTermsType.fromString(row[DataUseTermsTable.dataUseTermsTypeColumn]),
+            row[DataUseTermsTable.restrictedUntilColumn],
+        ),
+        dataUseTermsChangeDate = row[DataUseTermsTable.changeDateColumn],
     )
-        .select(
-            SequenceEntriesView.accessionColumn,
-            SequenceEntriesView.versionColumn,
-            SequenceEntriesView.isRevocationColumn,
-            SequenceEntriesView.jointDataColumn,
-            SequenceEntriesView.submitterColumn,
-            SequenceEntriesView.groupIdColumn,
-            SequenceEntriesView.submittedAtTimestampColumn,
-            SequenceEntriesView.releasedAtTimestampColumn,
-            SequenceEntriesView.submissionIdColumn,
-            SequenceEntriesView.pipelineVersionColumn,
-            DataUseTermsTable.dataUseTermsTypeColumn,
-            DataUseTermsTable.restrictedUntilColumn,
-            DataUseTermsTable.changeDateColumn,
-        )
-        .where {
-            SequenceEntriesView.statusIs(Status.APPROVED_FOR_RELEASE) and SequenceEntriesView.organismIs(
-                organism,
-            )
-        }
-        .orderBy(
-            SequenceEntriesView.accessionColumn to SortOrder.ASC,
-            SequenceEntriesView.versionColumn to SortOrder.ASC,
-        )
-        .fetchSize(streamBatchSize)
-        .asSequence()
-        .map {
-            RawProcessedData(
-                accession = it[SequenceEntriesView.accessionColumn],
-                version = it[SequenceEntriesView.versionColumn],
-                isRevocation = it[SequenceEntriesView.isRevocationColumn],
-                submitter = it[SequenceEntriesView.submitterColumn],
-                groupId = it[SequenceEntriesView.groupIdColumn],
-                groupName = GroupEntity[it[SequenceEntriesView.groupIdColumn]].groupName,
-                submissionId = it[SequenceEntriesView.submissionIdColumn],
-                processedData = when (val processedData = it[SequenceEntriesView.jointDataColumn]) {
-                    null -> emptyProcessedDataProvider.provide(organism)
-                    else -> processedDataPostprocessor.retrieveFromStoredValue(processedData, organism)
-                },
-                pipelineVersion = it[SequenceEntriesView.pipelineVersionColumn]!!,
-                submittedAtTimestamp = it[SequenceEntriesView.submittedAtTimestampColumn],
-                releasedAtTimestamp = it[SequenceEntriesView.releasedAtTimestampColumn]!!,
-                dataUseTerms = DataUseTerms.fromParameters(
-                    DataUseTermsType.fromString(it[DataUseTermsTable.dataUseTermsTypeColumn]),
-                    it[DataUseTermsTable.restrictedUntilColumn],
-                ),
-                dataUseTermsChangeDate = it[DataUseTermsTable.changeDateColumn],
-            )
-        }
 
     /**
      * Returns a paginated list of sequences matching the given filters.
