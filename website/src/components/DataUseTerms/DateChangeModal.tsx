@@ -1,6 +1,7 @@
 import { Datepicker, type DatepickerTheme } from 'flowbite-react';
 import { DateTime } from 'luxon';
 import { useState } from 'react';
+import { createPortal } from 'react-dom';
 
 import { getClientLogger } from '../../clientLogger';
 import { utcToday } from '../../utils/utcDates.ts';
@@ -108,7 +109,8 @@ export const DateChangeModal = ({
     description?: React.ReactNode;
 }) => {
     const [date, setDate] = useState(restrictedUntil.toJSDate());
-    return (
+    // Portal to body: as a `space-y-*` child the fixed overlay got a bottom margin, leaving a strip uncovered.
+    return createPortal(
         <div className='fixed inset-0 bg-gray-900/75 flex justify-center items-center z-50'>
             <div className='bg-white p-6 rounded-lg w-120'>
                 <h2 className='font-medium text-lg'>{title}</h2>
@@ -148,6 +150,7 @@ export const DateChangeModal = ({
                     </Button>
                 </div>
             </div>
-        </div>
+        </div>,
+        document.body,
     );
 };
