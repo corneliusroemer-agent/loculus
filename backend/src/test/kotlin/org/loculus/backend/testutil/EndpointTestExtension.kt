@@ -1,10 +1,10 @@
 package org.loculus.backend.testutil
 
+import io.github.oshai.kotlinlogging.KotlinLogging
 import io.minio.BucketExistsArgs
 import io.minio.MakeBucketArgs
 import io.minio.MinioClient
 import io.minio.SetBucketPolicyArgs
-import mu.KotlinLogging
 import org.junit.jupiter.api.extension.BeforeAllCallback
 import org.junit.jupiter.api.extension.BeforeEachCallback
 import org.junit.jupiter.api.extension.ExtendWith
@@ -150,7 +150,7 @@ class EndpointTestExtension :
     }
 
     override fun beforeEach(context: ExtensionContext) {
-        log.debug("Clearing database")
+        log.debug { "Clearing database" }
         env.postgres.exec(clearDatabaseStatement())
     }
 }

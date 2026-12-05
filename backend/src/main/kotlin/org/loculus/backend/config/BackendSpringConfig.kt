@@ -3,6 +3,7 @@ package org.loculus.backend.config
 import com.fasterxml.jackson.databind.DeserializationFeature
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.module.kotlin.readValue
+import io.github.oshai.kotlinlogging.KotlinLogging
 import io.swagger.v3.oas.models.headers.Header
 import io.swagger.v3.oas.models.info.Info
 import io.swagger.v3.oas.models.media.StringSchema
@@ -66,7 +67,7 @@ const val ENABLE_SEQSETS_TRUE_VALUE = "true"
 
 const val V1_API_VERSION = "v1alpha"
 
-private val logger = mu.KotlinLogging.logger {}
+private val logger = KotlinLogging.logger {}
 
 @Configuration
 @EnableScheduling
@@ -186,13 +187,13 @@ class FlywayInit(
 
         // Since migration V1.10 we need to initialize the CurrentProcessingPipelineTable
         // in code, because the configured organisms are not known in the SQL table definitions.
-        logger.info("Initializing CurrentProcessingPipelineTable")
+        logger.info { "Initializing CurrentProcessingPipelineTable" }
         transaction {
             val insertedRows = CurrentProcessingPipelineTable.setV1ForOrganismsIfNotExist(
                 backendConfig.organisms.keys,
                 dateProvider.getCurrentDateTime(),
             )
-            logger.info("$insertedRows inserted.")
+            logger.info { "$insertedRows inserted." }
         }
     }
 }

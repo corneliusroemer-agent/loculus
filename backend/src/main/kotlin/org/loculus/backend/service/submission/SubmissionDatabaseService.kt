@@ -3,12 +3,12 @@ package org.loculus.backend.service.submission
 import com.fasterxml.jackson.core.JacksonException
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.module.kotlin.readValue
+import io.github.oshai.kotlinlogging.KotlinLogging
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.minus
 import kotlinx.datetime.plus
 import kotlinx.datetime.toLocalDateTime
-import mu.KotlinLogging
 import org.jetbrains.exposed.v1.core.ArrayColumnType
 import org.jetbrains.exposed.v1.core.Count
 import org.jetbrains.exposed.v1.core.JoinType
@@ -1766,7 +1766,7 @@ class SubmissionDatabaseService(
      * If the [CurrentProcessingPipelineTable] is updated, the newly set version is returned.
      */
     private fun useNewerProcessingPipelineIfPossible(organismName: String): Long? {
-        log.info("Checking for newer processing pipeline versions for organism '$organismName'")
+        log.info { "Checking for newer processing pipeline versions for organism '$organismName'" }
         return transaction {
             val newVersion = findNewPreprocessingPipelineVersion(organismName)
                 ?: return@transaction null
@@ -1788,7 +1788,7 @@ class SubmissionDatabaseService(
             }
 
             val logMessage = "Started using results from new processing pipeline: version $newVersion"
-            log.info(logMessage)
+            log.info { logMessage }
             auditLogger.log(logMessage)
             newVersion
         }

@@ -1,12 +1,13 @@
 package org.loculus.backend.service.submission
 
+import io.github.oshai.kotlinlogging.KotlinLogging
 import org.loculus.backend.config.BackendSpringProperty
 import org.loculus.backend.service.scheduler.TaskLock
 import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Component
 import java.util.concurrent.TimeUnit
 
-private val log = mu.KotlinLogging.logger {}
+private val log = KotlinLogging.logger {}
 
 const val USE_NEWER_PROCESSING_PIPELINE_VERSION_TASK_NAME = "use-newer-processing-pipeline-version"
 

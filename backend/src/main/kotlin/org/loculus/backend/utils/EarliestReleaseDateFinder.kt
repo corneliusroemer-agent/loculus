@@ -1,9 +1,9 @@
 package org.loculus.backend.utils
 
+import io.github.oshai.kotlinlogging.KotlinLogging
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
-import mu.KotlinLogging
 import org.loculus.backend.service.submission.RawProcessedData
 
 private val log = KotlinLogging.logger { }

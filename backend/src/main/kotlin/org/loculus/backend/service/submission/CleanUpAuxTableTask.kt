@@ -1,5 +1,6 @@
 package org.loculus.backend.service.maintenance
 
+import io.github.oshai.kotlinlogging.KotlinLogging
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.minus
 import kotlinx.datetime.toLocalDateTime
@@ -12,7 +13,7 @@ import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Component
 import java.util.concurrent.TimeUnit
 
-private val log = mu.KotlinLogging.logger {}
+private val log = KotlinLogging.logger {}
 
 const val CLEAN_UP_AUX_TABLE_TASK_NAME = "clean-up-aux-table"
 
