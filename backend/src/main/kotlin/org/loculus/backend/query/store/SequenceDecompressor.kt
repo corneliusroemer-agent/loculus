@@ -16,8 +16,9 @@ class ZstdDictionaryCache(private val dictBytesById: (Int) -> ByteArray) {
 }
 
 /**
- * Decompresses raw zstd frames into a reusable buffer. NOT thread-safe: create one per stream / thread.
- * Keeps one decompression context per dictionary so that switching between sequences does not reload dicts.
+ * Decompresses raw zstd frames into a reusable buffer. NOT thread-safe: create one per stream, or keep one per
+ * thread in a ThreadLocal (the projector's workers). Keeps one decompression context per dictionary so that
+ * switching between sequences does not reload dicts.
  */
 class SequenceDecompressor(private val dictionaries: ZstdDictionaryCache) : AutoCloseable {
     private val contexts = HashMap<Int, ZstdDecompressCtx>()
@@ -30,10 +31,9 @@ class SequenceDecompressor(private val dictionaries: ZstdDictionaryCache) : Auto
     fun decompress(dictId: Int?, frame: ByteArray): Int {
         val ctx = contextFor(dictId)
         val contentSize = Zstd.getFrameContentSize(frame)
-        if (contentSize < 0) {
-            // unknown content size (should not happen: frames are written with the content size)
-            return decompressUnknownSize(ctx, frame)
-        }
+        // unknown content size (should not happen: frames are written with the content size)
+        if (contentSize == CONTENT_SIZE_UNKNOWN) return decompressUnknownSize(ctx, frame)
+        check(contentSize >= 0) { "Cannot read zstd frame content size (code $contentSize)" }
         if (contentSize > buffer.size) {
             buffer = ByteArray(maxOf(contentSize.toInt(), buffer.size * 2))
         }
@@ -67,5 +67,6 @@ class SequenceDecompressor(private val dictionaries: ZstdDictionaryCache) : Auto
 
     private companion object {
         const val MAX_BUFFER = 1 shl 30
+        const val CONTENT_SIZE_UNKNOWN = -1L
     }
 }

@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper
 import org.loculus.backend.model.ReleasedDataWithCompressedSequences
 import org.loculus.backend.query.schema.QuerySchema
 import org.loculus.backend.query.schema.SequenceSchema
+import org.loculus.backend.query.store.SequenceDecompressor
 import org.loculus.backend.query.store.SequenceKind
 import org.loculus.backend.query.store.StoredMetadataCompressor
 import org.loculus.backend.service.submission.CompressedSequence
@@ -81,7 +82,7 @@ fun rebuildingEncoding(schema: QuerySchema, trustSourceHashes: Boolean): String 
  */
 class EntryProjector(
     private val schema: QuerySchema,
-    private val decompressor: SequenceDecompressor,
+    private val decompressors: ThreadLocal<SequenceDecompressor>,
     private val objectMapper: ObjectMapper,
     private val metadataCompressor: StoredMetadataCompressor,
 ) {
@@ -226,9 +227,9 @@ class EntryProjector(
         missing: IntList,
     ): ProjectedSequence {
         val sequence = stored(kind, schema, compressed)
-        decompressor.decompress(sequence.data, sequence.compressionDictId) { buffer, length ->
-            SequenceAnalysis.analyzeAligned(schema, buffer, length, mutations, missing)
-        }
+        val decompressor = decompressors.get()
+        val length = decompressor.decompress(sequence.compressionDictId, sequence.data)
+        SequenceAnalysis.analyzeAligned(schema, decompressor.buffer, length, mutations, missing)
         return sequence
     }
 }

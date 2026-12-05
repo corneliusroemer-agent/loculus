@@ -10,6 +10,7 @@ import org.loculus.backend.model.ReleasedDataWithCompressedSequences
 import org.loculus.backend.query.QueryEngineProperties
 import org.loculus.backend.query.QuerySchemaRegistry
 import org.loculus.backend.query.schema.QuerySchema
+import org.loculus.backend.query.store.SequenceDecompressor
 import org.loculus.backend.query.store.StoredMetadata
 import org.loculus.backend.query.store.StoredMetadataCompressor
 import org.loculus.backend.query.store.StoredMetadataReader
@@ -102,8 +103,10 @@ class QueryProjector(
     private val writerExecutor: ExecutorService =
         Executors.newFixedThreadPool(PARALLEL_WRITERS, daemonThreads("query-projector-writer"))
 
-    private val decompressor = SequenceDecompressor { compressionDictService.getDictById(it) }
-    private val metadataDictionaries = ZstdDictionaryCache { compressionDictService.getDictById(it) }
+    private val dictionaries = ZstdDictionaryCache { compressionDictService.getDictById(it) }
+
+    /** per worker thread; its native contexts live as long as the (pooled) thread */
+    private val decompressors = ThreadLocal.withInitial { SequenceDecompressor(dictionaries) }
     private val entryProjectors = HashMap<String, EntryProjector>()
     private val writers = HashMap<String, ProjectionWriter>()
 
@@ -444,7 +447,7 @@ class QueryProjector(
                 statement.setString(1, organism)
                 statement.setArray(2, connection.createArrayOf("int4", sampleIds.toTypedArray()))
                 statement.fetchSize = 5000
-                StoredMetadataReader(metadataDictionaries).use { reader ->
+                StoredMetadataReader(dictionaries).use { reader ->
                     statement.executeQuery().use { rs ->
                         while (rs.next()) {
                             if (!reader.read(rs, 1)) continue
@@ -596,9 +599,9 @@ class QueryProjector(
     /** the frames of [batch] decompressed and compressed again with [compressor], in parallel */
     private fun recompressFrames(batch: FrameBatch, compressor: StoredMetadataCompressor): List<ByteArray> {
         val recompress = { i: Int ->
-            decompressor.decompress(batch.frames[i], batch.dictIds[i]) { buffer, length ->
-                compressor.compress(buffer.copyOf(length))
-            }
+            val decompressor = decompressors.get()
+            val length = decompressor.decompress(batch.dictIds[i], batch.frames[i])
+            compressor.compress(decompressor.buffer.copyOf(length))
         }
         return batch.frames.indices.chunked(maxOf(1, batch.frames.size / workerCount + 1))
             .map { chunk -> CompletableFuture.supplyAsync({ chunk.map(recompress) }, workers) }
@@ -606,7 +609,7 @@ class QueryProjector(
     }
 
     private fun entryProjector(schema: QuerySchema) = entryProjectors.getOrPut(schema.organism) {
-        EntryProjector(schema, decompressor, objectMapper, metadataCompressor(schema.organism))
+        EntryProjector(schema, decompressors, objectMapper, metadataCompressor(schema.organism))
     }
 
     private fun writer(schema: QuerySchema) = writers.getOrPut(schema.organism) { ProjectionWriter(schema) }
