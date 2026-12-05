@@ -10,3 +10,22 @@ All files are synthetic, made for testing; no real samples or people.
 - `double-gzipped.fasta.gz`: gzipped twice.
 - `renamed-zip.fasta`: a ZIP archive with a .fasta name.
 - `cchf-metadata.tsv` + `cchf-sequences.fasta` (or `.fasta.gz`): multi-segment IDs `_L/_M/_S` without a `fastaIds` column.
+
+## Prepare a preview
+
+`prepare-preview.py` does the whole setup on a preview (log in as `testuser` / `testuser`, create the group `agent-preview-seed`, submit, wait, approve) and prints the page to open. It needs [uv](https://docs.astral.sh/uv/); Mac or Linux.
+
+```sh
+uv run https://raw.githubusercontent.com/corneliusroemer-agent/loculus/sprint/test-files-previews/prepare-preview.py <scenario> <preview-name>
+```
+
+`<preview-name>` is the preview's subdomain, e.g. `agent-preview-review-at-s`. The backend (`backend-<name>.loculus.org`), Keycloak (`authentication-<name>.loculus.org`) and LAPIS (`lapis-<name>.loculus.org`) hosts are derived from it and checked.
+
+| scenario | what it does |
+|---|---|
+| `review` | submits `review-at-scale/`, waits for processing, prints the review page URL |
+| `released` | as `review`, then approves every entry without errors and waits until they are visible in LAPIS (up to `--timeout` minutes, default 15); prints the released-sequences page URL |
+| `preflight` | downloads `submission-preflight/` into `./preflight-files/` and prints the submit page URL; nothing is submitted |
+| `raw-reads` | West Nile only: submits three entries with raw reads from ENA (`ERR15364089`, `SRR17262060`, `SRR33219787`, about 220 MB in total) and the matching public sequences; prints the entry URLs |
+
+`--if-unseeded` makes it safe to run after every deploy: it exits 0 with "already seeded" if testuser's `agent-preview-seed` group already has entries, and with "not ready" if the preview is down or answers 5xx.
