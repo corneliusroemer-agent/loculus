@@ -1,0 +1,16 @@
+# Overlay on top of values.yaml and values_preview_server.yaml (PR label `preview-light`).
+# Deploys only west-nile: drops the LAPIS, SILO, preprocessing, ingest and revoke cronjobs of the other organisms.
+# Combines with values_preview_raw_reads_server.yaml in either order, as that overlay never sets `enabled`.
+defaultOrganisms:
+  ebola-sudan:
+    enabled: false
+  dummy-organism-with-files:
+    enabled: false
+  not-aligned-organism:
+    enabled: false
+  cchf:
+    enabled: false
+  cchf-multi-ref:
+    enabled: false
+  enteroviruses:
+    enabled: false
