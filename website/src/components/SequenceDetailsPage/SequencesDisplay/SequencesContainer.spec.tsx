@@ -55,6 +55,27 @@ const multiSegmentSequence = 'MultiSegmentSequence';
 const unalignedSingleSegmentSequence = 'UnalignedSingleSegmentSequence';
 const unalignedMultiSegmentSequence = 'UnalignedMultiSegmentSequence';
 
+const UNSORTED_GENES_REFERENCEGENOMES: ReferenceGenomesInfo = {
+    segmentReferenceGenomes: {
+        main: {
+            singleReference: {
+                lapisName: 'main',
+                insdcAccessionFull: 'defaultInsdcAccession',
+                genes: [
+                    { lapisName: 'S', name: 'S' },
+                    { lapisName: 'ORF1b', name: 'ORF1b' },
+                    { lapisName: 'M', name: 'M' },
+                    { lapisName: 'E', name: 'E' },
+                    { lapisName: 'ORF1a', name: 'ORF1a' },
+                ],
+            },
+        },
+    },
+    segmentDisplayNames: {},
+    isMultiSegmented: false,
+    useLapisMultiSegmentedEndpoint: false,
+};
+
 describe('SequencesContainer', () => {
     describe('with single reference', () => {
         test('should render single segmented sequence', async () => {
@@ -178,6 +199,20 @@ describe('SequencesContainer', () => {
                 const optionLabels = options.map((o) => o.textContent);
                 expect(optionLabels).toContain('L (segment)');
                 expect(optionLabels).toContain('S (segment)');
+            });
+        });
+
+        test('sorts genes alphabetically in the gene dropdown', async () => {
+            mockRequest.lapis.unalignedNucleotideSequences(200, '>some\nATGC');
+            renderSequenceViewer(UNSORTED_GENES_REFERENCEGENOMES, { main: null });
+
+            click(LOAD_SEQUENCES_BUTTON);
+            click('Reference-aligned amino acid sequences');
+
+            await waitFor(() => {
+                const options = screen.getAllByRole('option');
+                const optionLabels = options.map((o) => o.textContent);
+                expect(optionLabels).toEqual(['Select a gene', 'E', 'M', 'ORF1a', 'ORF1b', 'S']);
             });
         });
     });

@@ -281,6 +281,9 @@ type GeneDropdownProps = {
 
 const GeneDropdown: FC<GeneDropdownProps> = ({ genes, sequenceType, setType }) => {
     const selectedGene = isGeneSequence(sequenceType.name, sequenceType) ? sequenceType.name.name : '';
+    const sortedGenes = [...genes].sort((a, b) =>
+        a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }),
+    );
 
     return (
         <div className='mb-4'>
@@ -290,7 +293,7 @@ const GeneDropdown: FC<GeneDropdownProps> = ({ genes, sequenceType, setType }) =
                 className='w-full max-w-xs'
                 value={selectedGene}
                 onChange={(e) => {
-                    const gene = genes.find((gene) => gene.name === e.target.value);
+                    const gene = sortedGenes.find((gene) => gene.name === e.target.value);
                     if (!gene) {
                         throw new Error(`Gene not found: ${e.target.value}`);
                     }
@@ -300,7 +303,7 @@ const GeneDropdown: FC<GeneDropdownProps> = ({ genes, sequenceType, setType }) =
                 <option value='' disabled>
                     Select a gene
                 </option>
-                {genes.map((gene) => (
+                {sortedGenes.map((gene) => (
                     <option key={gene.name} value={gene.name}>
                         {gene.name}
                     </option>
