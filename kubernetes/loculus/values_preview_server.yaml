@@ -436,11 +436,6 @@ queryEngine:
   runLapisAlongside: true
   # SC2 only, for a same-data LAPIS/SILO baseline at scale (lapis-qe-fixes-preview.loculus.org/sars-cov-2/)
   lapisAlongsideOrganisms: ["sars-cov-2"]
-  # production-sized: the memory tier comes out of the backend heap (24Gi limit x MaxRAMPercentage=80 = 19.2 GiB)
-  responseCache:
-    memorySize: "500MB"
-    diskSize: "5GB"
-    diskSizeLimit: "7Gi"
 # 8 concurrent exports saturated the default 30 (30 active + 42 pending); dev Postgres allows 200.
 backendDatabasePoolSize: 80
 # The claim cursor claims new entries and remembered revisions at once; the full scan (3.6-3.9 s at 3.8M SC2)
