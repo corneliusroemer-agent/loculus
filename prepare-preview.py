@@ -36,8 +36,8 @@ PREFLIGHT_FILES = [
     "metadata.tsv", "sequences.fasta", "double-gzipped.fasta.gz", "renamed-zip.fasta",
     "cchf-metadata.tsv", "cchf-sequences.fasta", "cchf-sequences.fasta.gz",
 ]
-# (Pathoplexus record, INSDC run)
-RAW_READS = [("PP_0031ZD4.1", "ERR15364089"), ("PP_0003EYH.5", "SRR17262060"), ("PP_002YX7Q.1", "SRR33219787")]
+# (Pathoplexus record, INSDC run): mosquito pools; SRR17262060 (human host) fails the human-read screen
+RAW_READS = [("PP_0031ZD4.1", "ERR15364089"), ("PP_002YX6S.1", "SRR33219789"), ("PP_002YX7Q.1", "SRR33219787")]
 
 
 class Fail(Exception):
@@ -255,6 +255,14 @@ def scenario_preflight(pv, a):
     print("  CCHF (switch organism to crimean-congo-haemorrhagic-fever): cchf-metadata.tsv + cchf-sequences.fasta[.gz]")
 
 
+def ena_instrument(run):
+    r = requests.get("https://www.ebi.ac.uk/ena/portal/api/filereport",
+                     params={"accession": run, "result": "read_run", "fields": "instrument_model", "format": "tsv"},
+                     timeout=60)
+    lines = r.text.strip().splitlines()
+    return lines[-1].split("\t")[-1] if r.status_code == 200 and len(lines) > 1 else ""
+
+
 def ena_fastqs(run, dest):
     r = requests.get("https://www.ebi.ac.uk/ena/portal/api/filereport",
                      params={"accession": run, "result": "read_run", "fields": "fastq_ftp", "format": "tsv"},
@@ -308,7 +316,8 @@ def scenario_raw_reads(pv, a):
             mapping.append(f"{p.name}:{up['fileId']}")
         rows.append({"id": sid, "geoLocCountry": details.get("geoLocCountry") or "USA",
                      "sampleCollectionDate": details.get("sampleCollectionDate") or "2024-07-01",
-                     "host": details.get("host") or "", "authors": "Smith, Anna",
+                     "host": details.get("hostNameScientific") or "Culex pipiens", "authors": "Smith, Anna",
+                     "sequencingInstrument": ena_instrument(run),
                      "files.rawReads": " ".join(mapping)})
     cols = list(rows[0])
     tmp = Path("raw-reads-files")
