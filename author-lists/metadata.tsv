@@ -1,0 +1,9 @@
+id	sampleCollectionDate	geoLocCountry	host	authors
+sample_01	2024-02-01	Switzerland	Culex pipiens	Anna Xu; Smith, Tom
+sample_02	2024-02-02	Switzerland	Culex pipiens	Anna Xu; Smith, Tom
+sample_03	2024-02-03	Switzerland	Culex pipiens	Anna Xu; Smith, Tom
+sample_04	2024-02-04	Switzerland	Culex pipiens	Smith, Anna and Perez, Tom
+sample_05	2024-02-05	Switzerland	Culex pipiens	Smith, Anna and Perez, Tom
+sample_06	2024-02-06	Switzerland	Culex pipiens	A., Smith; T. J., Perez
+sample_07	2024-02-07	Switzerland	Culex pipiens	Smith, Anna; Perez, Tom J.
+sample_08	2024-02-08	Switzerland	Culex pipiens	Smith, Anna; Perez, Tom; smith, anna
