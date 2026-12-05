@@ -7,13 +7,22 @@ const logger = getInstanceLogger('RequestLog');
 /** Requests slower than this are logged at warn level with `"slow":true`. */
 export const SLOW_REQUEST_MS = Number(import.meta.env.SLOW_REQUEST_LOG_MS ?? 3000);
 
-const USAGE_EVENT_ROUTE = '/api/usage-event';
+const USAGE_EVENT_ROUTE = '/api/usage';
 const REQUEST_ID_HEADER = 'x-request-id';
 const validRequestId = /^[A-Za-z0-9._-]{8,64}$/;
-const botUserAgent = /bot|crawl|spider|slurp|facebookexternalhit|preview|monitor|curl|wget|python|go-http|java\/|okhttp|axios|node-fetch|headless/i;
+const botUserAgent =
+    /bot|crawl|spider|slurp|facebookexternalhit|preview|monitor|curl|wget|python|go-http|java\/|okhttp|axios|node-fetch|headless/i;
 const MAX_QUERY_LENGTH = 2000;
 /** Query parameters that carry credentials (OIDC callback) and are replaced by `***`. */
-const SECRET_QUERY_PARAMETERS = new Set(['code', 'state', 'session_state', 'token', 'access_token', 'refresh_token', 'id_token']);
+const SECRET_QUERY_PARAMETERS = new Set([
+    'code',
+    'state',
+    'session_state',
+    'token',
+    'access_token',
+    'refresh_token',
+    'id_token',
+]);
 
 export type UserAgentClass = 'bot' | 'browser' | 'other';
 
@@ -39,6 +48,13 @@ export function getOrCreateRequestId(headers: Headers): string {
     const incoming = headers.get(REQUEST_ID_HEADER);
     if (incoming !== null && validRequestId.test(incoming)) return incoming;
     return crypto.randomUUID();
+}
+
+/** Trace id of a W3C `traceparent` header, set by the browser's OpenTelemetry fetch instrumentation. */
+export function traceIdFromTraceparent(traceparent: string | null): string | undefined {
+    const match =
+        traceparent === null ? null : /^[0-9a-f]{2}-([0-9a-f]{32})-[0-9a-f]{16}-[0-9a-f]{2}$/.exec(traceparent);
+    return match?.[1];
 }
 
 type RequestLogContext = Parameters<Parameters<typeof defineMiddleware>[0]>[0];
@@ -67,6 +83,7 @@ function logRequest(
         username: context.locals.session?.user?.username,
         userAgent: context.request.headers.get('user-agent')?.slice(0, 300),
         referrer: context.request.headers.get('referer')?.slice(0, 300),
+        traceId: traceIdFromTraceparent(context.request.headers.get('traceparent')),
     };
     if (extra.headersMs !== undefined) fields.headersMs = extra.headersMs;
     if (typeof context.params.organism === 'string') fields.organism = context.params.organism;

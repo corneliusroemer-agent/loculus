@@ -11,7 +11,7 @@ import { getWebsiteConfig } from '../config';
 import { navigationItems } from '../routes/navigationItems';
 import { createBackendClient } from '../services/backendClientFactory';
 import { getRemoteBannerMessage } from '../services/bannerMessageService';
-import { USAGE_EVENTS_META_NAME } from '../usage/trackUsage';
+import { USAGE_EVENTS_META_NAME } from '../usage/usageEvents';
 
 const websiteConfig = getWebsiteConfig();
 const {
@@ -143,8 +143,11 @@ const lastTimeBannerWasClosed = Astro.cookies.get('lastTimeBannerWasClosed')?.va
         </div>
         <script>
             // Loaded only where the instance enabled usage events, so other instances download nothing extra.
-            if (document.querySelector('meta[name="loculus-usage-events"]') !== null) {
-                void import('../usage/autoCapture').then(({ startAutoCapture }) => startAutoCapture());
+            const usageMeta = document.querySelector('meta[name="loculus-usage-events"]');
+            if (usageMeta !== null) {
+                void import('../usage/startUsageCapture').then(({ startUsageCapture }) =>
+                    startUsageCapture(),
+                );
             }
         </script>
     </body>

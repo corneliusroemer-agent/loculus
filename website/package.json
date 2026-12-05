@@ -22,6 +22,8 @@
         "@astrojs/mdx": "^8.1.6",
         "@astrojs/node": "^11.1.14",
         "@emotion/react": "^11.14.0",
+        "@grafana/faro-web-sdk": "^2.16.0",
+        "@grafana/faro-web-tracing": "^2.16.0",
         "@headlessui/react": "^2.2.10",
         "@lokalise/xlsx": "^0.20.3",
         "@mui/material": "~5.14.20",
@@ -59,7 +61,6 @@
         "rsuite": "^6.2.5",
         "sanitize-html": "^2.18.2",
         "unplugin-icons": "^24.0.0",
-        "web-vitals": "^5.3.0",
         "winston": "^3.19.0",
         "yaml": "^2.9.1",
         "zod": "^3.25.67"

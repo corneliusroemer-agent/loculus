@@ -1562,6 +1562,12 @@
               "type": "boolean",
               "default": true,
               "description": "Whether to completely disable submission related pages. Setting this to false is useful when hosting Loculus for analysis-only purposes."
+            },
+            "enableUsageEvents": {
+              "groups": ["website"],
+              "type": "boolean",
+              "default": false,
+              "description": "Whether the website records how it is used: the browser sends page views, clicks, errors, web vitals, request traces and search/download events (Grafana Faro SDK) to the website's `/api/usage` endpoint, which writes them as `\"type\":\"usage\"` log lines."
             }
           }
         },

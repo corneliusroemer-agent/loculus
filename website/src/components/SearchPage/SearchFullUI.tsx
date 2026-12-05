@@ -27,6 +27,7 @@ import { type FieldValues, type Schema, type SequenceFlaggingConfig } from '../.
 import { type OrderBy } from '../../types/lapis.ts';
 import type { ReferenceGenomesInfo } from '../../types/referencesGenomes.ts';
 import type { ClientConfig } from '../../types/runtimeConfig.ts';
+import { useSearchUsageEvents } from '../../usage/useSearchUsageEvents.ts';
 import { formatNumberWithDefaultLocale } from '../../utils/formatNumber.tsx';
 import {
     getColumnVisibilitiesFromQuery,
@@ -251,6 +252,16 @@ const InnerSearchFullUI = ({
             setFirstClientSideLoadOfCountCompleted(true);
         }
     }, [aggregatedHook.data?.data, oldCount]);
+
+    useSearchUsageEvents({
+        organism,
+        lapisSearchParameters,
+        hiddenFieldNames: Object.keys(hiddenFieldValues),
+        firstResultsShown: firstClientSideLoadOfDataCompleted,
+        totalSequences,
+        aggregated: aggregatedHook,
+        details: detailsHook,
+    });
 
     const showMutationSearch = schema.submissionDataTypes.consensusSequences;
 

@@ -6,10 +6,11 @@ import type { DownloadDataType } from './DownloadDataType.ts';
 import { DownloadForm, type DownloadFormState } from './DownloadForm.tsx';
 import { type DownloadOption, type DownloadUrlGenerator } from './DownloadUrlGenerator.ts';
 import { getDefaultSelectedFields } from './FieldSelector/FieldSelectorModal.tsx';
-import type { SequenceFilter } from './SequenceFilters.tsx';
+import { SequenceEntrySelection, type SequenceFilter } from './SequenceFilters.tsx';
 import { ACCESSION_VERSION_FIELD } from '../../../settings.ts';
 import type { Metadata, Schema } from '../../../types/config.ts';
 import type { ReferenceGenomesInfo } from '../../../types/referencesGenomes.ts';
+import { trackUsage } from '../../../usage/trackUsage.ts';
 import { MetadataVisibility } from '../../../utils/search.ts';
 import {
     getSegmentAndGeneInfo,
@@ -35,6 +36,25 @@ type DownloadDialogProps = {
     selectedReferenceNames?: SegmentReferenceSelections;
     referenceIdentifierField: string | undefined;
 };
+
+function trackDownload(downloadOption: DownloadOption | undefined, sequenceFilter: SequenceFilter) {
+    if (downloadOption === undefined) return;
+    const { dataType } = downloadOption;
+    trackUsage('download', {
+        dataType: dataType.type,
+        dataFormat: downloadOption.dataFormat,
+        compression: downloadOption.compression ?? 'none',
+        includeRestricted: downloadOption.includeRestricted,
+        fields: dataType.type === 'metadata' ? dataType.fields.length : undefined,
+        selection: sequenceFilter instanceof SequenceEntrySelection ? 'selected' : 'filter',
+        sequenceCount: sequenceFilter.sequenceCount(),
+        filters: new URLSearchParams(
+            sequenceFilter
+                .toUrlSearchParams()
+                .flatMap(([key, value]) => (Array.isArray(value) ? value.map((v) => [key, v]) : [[key, value]])),
+        ).toString(),
+    });
+}
 
 export const DownloadDialog: FC<DownloadDialogProps> = ({
     downloadUrlGenerator,
@@ -157,7 +177,10 @@ export const DownloadDialog: FC<DownloadDialogProps> = ({
                         downloadOption={downloadOption}
                         sequenceFilter={sequenceFilter}
                         disabled={!agreedToDataUseTerms}
-                        onClick={closeDialog}
+                        onClick={() => {
+                            trackDownload(downloadOption, sequenceFilter);
+                            closeDialog();
+                        }}
                     />
                 </div>
             </BaseDialog>

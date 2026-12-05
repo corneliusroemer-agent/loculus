@@ -20,6 +20,7 @@ const defaultConfig: WebsiteConfig = {
     organisms: {},
     dateFieldForGroupGraph: null,
     readOnlyMode: false,
+    enableUsageEvents: false,
 };
 
 const defaultOrganismConfig = (organismName: string): InstanceConfig => ({
