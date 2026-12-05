@@ -62,32 +62,50 @@ raw_reads_manifest_fields_mapping:
   insert_size:
     loculus_fields: [pairedEndInsertSize]
 #ena_checklist: ERC000033 - do not use until all fields are mapped to ENA accepted options
+#
+# Naming of sample attributes (tags):
+# 1. Names from the ENA virus pathogen checklist (ERC000033) and the ENA default checklist
+#    (ERC000011) are used verbatim where one fits.
+# 2. Otherwise the attribute name NCBI harmonises on, e.g. 'collection device'
+#    (harmonised name collection_device), so that NCBI links it to its dictionary.
+# 3. Otherwise a custom attribute named after the Loculus field in lower-case words
+#    (e.g. 'authors'); its value is copied verbatim.
+# Values of fields in groups 1 and 2 have the trailing ontology ID of Loculus terms
+# ("Male [NCIT:C46109]") removed; custom attributes keep the Loculus value as is.
 metadata_mapping:
+  # --- ERC000033 / ERC000011 names ---
   'subject exposure':
     loculus_fields: [exposureEvent]
+    strip_ontology_ids: true
   'type exposure':
-    loculus_fields: [exposureEvent]
+    loculus_fields: [exposureSetting]
+    strip_ontology_ids: true
   'hospitalisation':
     loculus_fields: [hostHealthState]
     function: match
     args: [Hospital]
   'illness symptoms':
     loculus_fields: [signsAndSymptoms]
+    strip_ontology_ids: true
   'collection date':
     loculus_fields: [sampleCollectionDate]
   'geographic location (country and/or sea)':
     loculus_fields: [geoLocCountry]
   'geographic location (region and locality)':
-    loculus_fields: [geoLocAdmin1, geoLocAdmin2, geoLocCity]
+    loculus_fields: [geoLocAdmin1, geoLocAdmin2, geoLocCity, geoLocSite]
   'sample capture status':
     loculus_fields: [purposeOfSampling]
+    strip_ontology_ids: true
   'host disease outcome':
     loculus_fields: [hostHealthOutcome]
+    strip_ontology_ids: true
   'host age':
     loculus_fields: [hostAge]
+    units: years
   'host health state':
     loculus_fields: [hostHealthState]
     default: "not provided"
+    strip_ontology_ids: true
   'host scientific name':
     loculus_fields: [hostNameScientific]
   'isolate':
@@ -101,10 +119,10 @@ metadata_mapping:
     loculus_fields: [sampleReceivedDate]
   'isolation source host-associated':
     loculus_fields: [anatomicalMaterial, anatomicalPart, bodyProduct]
+    strip_ontology_ids: true
   'isolation source non-host-associated':
     loculus_fields: [environmentalSite, environmentalMaterial]
-  'authors':
-    loculus_fields: [authors]
+    strip_ontology_ids: true
   'collector name':
     loculus_fields: []
     default: "not provided"
@@ -117,12 +135,58 @@ metadata_mapping:
   'host sex':
     loculus_fields: [hostGender]
     default: "not provided"
+    strip_ontology_ids: true
   "host subject id":
     loculus_fields: []
     default: "not provided"
   'host common name':
     loculus_fields: [hostNameCommon]
     default: "not provided"
+  'serotype':
+    loculus_fields: [serotype]
+  # --- names NCBI BioSample harmonises on ---
+  'cell line':
+    loculus_fields: [cellLine]
+  'host disease':
+    loculus_fields: [hostDisease]
+    strip_ontology_ids: true
+  'host taxonomy ID':
+    loculus_fields: [hostTaxonId]
+  'host tissue sampled':
+    loculus_fields: [anatomicalMaterial, anatomicalPart]
+    strip_ontology_ids: true
+  'isolation source':
+    loculus_fields: [anatomicalMaterial, anatomicalPart, bodyProduct, environmentalSite, environmentalMaterial]
+    function: deduplicate
+    strip_ontology_ids: true
+  'collection device':
+    loculus_fields: [collectionDevice]
+    strip_ontology_ids: true
+  'collection method':
+    loculus_fields: [collectionMethod]
+    strip_ontology_ids: true
+  'sample type':
+    loculus_fields: [sampleType]
+  'purpose of sampling':
+    loculus_fields: [purposeOfSampling]
+    strip_ontology_ids: true
+  'purpose of sequencing':
+    loculus_fields: [purposeOfSequencing]
+    strip_ontology_ids: true
+  'sequenced by':
+    loculus_fields: [sequencedByOrganization]
+  'exposure event':
+    loculus_fields: [exposureEvent]
+    strip_ontology_ids: true
+  'genotype':
+    loculus_fields: [genotype]
+  'subtype':
+    loculus_fields: [subtype]
+  'passage number':
+    loculus_fields: [passageNumber]
+  # --- custom attributes: Loculus field name in lower-case words, value verbatim ---
+  'authors':
+    loculus_fields: [authors]
   'GISAID accession':
     loculus_fields: [gisaidIsolateId]
 db_username: postgres
