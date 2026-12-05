@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 
 import { GroupForm } from './GroupForm';
 import type { GetGroupsResult } from '../../hooks/useGroupOperations';
@@ -101,5 +101,26 @@ describe('GroupForm', () => {
         await userEvent.click(screen.getByRole('button', { name: buttonText }));
 
         expect(await screen.findByText(/group name already in use/i)).toBeInTheDocument();
+    });
+
+    test('aborting the existing-group modal closes it without creating a group', async () => {
+        const onSubmit = vi.fn();
+        render(
+            <GroupForm
+                title='Create group'
+                buttonText='Submit'
+                onSubmit={onSubmit}
+                defaultGroupData={MOCK_GROUP}
+                getGroups={mockGetGroupsWithGroup}
+            />,
+        );
+
+        await userEvent.click(screen.getByRole('button', { name: 'Submit' }));
+        expect(await screen.findByText(/group name already in use/i)).toBeInTheDocument();
+
+        await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+        expect(screen.queryByText(/group name already in use/i)).not.toBeInTheDocument();
+        expect(onSubmit).not.toHaveBeenCalled();
     });
 });
