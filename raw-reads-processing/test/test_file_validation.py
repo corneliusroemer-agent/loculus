@@ -436,6 +436,42 @@ def test_parse_validation_error_leaves_unrelated_errors_untouched():
     )
 
 
+def test_parse_validation_error_truncates_long_quoted_output():
+    """readtools quotes the offending line verbatim, which for long reads can
+    be tens of kilobytes of sequence. Test the quoted part is truncated while
+    the prefix stays intact.
+    """
+    long_read_line = "Read name must start with @: " + "ACGT" * 10000
+    message = _parse_validation_error(f"RESULT: INVALID\n  {long_read_line}\n", "")
+    prefix = "File validation failed while running ENA readtools. "
+    assert message.startswith(prefix)
+    quoted = message[len(prefix) :]
+    assert quoted.endswith("...")
+    assert len(quoted) <= 104
+    assert "ACGT" * 10000 not in message
+
+
+def test_parse_validation_error_does_not_truncate_composed_hint():
+    """The duplicate-read-name hint we compose ourselves is longer than the cap
+    for quoted readtools output, and must not be cut.
+    """
+    raw = 'Multiple (2) occurrences of read name "read1"'
+    message = _parse_validation_error(
+        f"RESULT: INVALID\n  {raw}\n",
+        "",
+    )
+    assert "The same read name appears more than once" in message
+    assert "Please submit one file for the forward reads" in message
+
+
+def test_parse_validation_error_truncates_remainder_after_duplicate_condensing():
+    raw = 'Multiple (2) occurrences of read name "read1"; ' + "long tail " * 100
+    message = _parse_validation_error(f"RESULT: INVALID\n  {raw}\n", "")
+    assert "The same read name appears more than once" in message
+    assert message.endswith("...")
+    assert "long tail long tail " * 100 not in message
+
+
 def test_parse_validation_error_falls_back_to_stderr():
     message = _parse_validation_error(
         "some unrelated crash output\n", "Exception in thread main: OutOfMemoryError\n"
