@@ -74,6 +74,23 @@ spec:
             - {{ printf "--spring.security.oauth2.resourceserver.jwt.issuer-uri=%s/realms/loculus" (include "loculus.keycloakUrl" . | trimSuffix "/") | quote }}
             - "--loculus.cleanup.task.reset-stale-in-processing-after-seconds={{- .Values.preprocessingTimeout | default 120 }}"
             - "--loculus.pipeline-version-upgrade-check.interval-seconds={{- .Values.pipelineVersionUpgradeCheckIntervalSeconds | default 10 }}"
+            {{- $reminder := $.Values.notifications.awaitingApprovalReminder }}
+            - "--loculus.notifications.awaiting-approval.enabled={{ $reminder.enabled }}"
+            {{- if $reminder.enabled }}
+            {{- $smtp := required "notifications.awaitingApprovalReminder.enabled requires auth.smtp" $.Values.auth.smtp }}
+            - "--loculus.notifications.awaiting-approval.run-every-seconds={{ $reminder.runEverySeconds }}"
+            - "--loculus.notifications.awaiting-approval.min-age-hours={{ $reminder.minAgeHours }}"
+            - "--loculus.notifications.awaiting-approval.period-days={{ $reminder.periodDays }}"
+            - "--loculus.notifications.from={{ required "notifications require auth.smtp.from" $smtp.from }}"
+            - "--loculus.notifications.reply-to={{ $smtp.replyTo | default "" }}"
+            - "--spring.mail.host={{ required "notifications require auth.smtp.host" $smtp.host }}"
+            - "--spring.mail.port={{ required "notifications require auth.smtp.port" $smtp.port }}"
+            - "--spring.mail.username={{ required "notifications require auth.smtp.user" $smtp.user }}"
+            - "--spring.mail.properties.mail.smtp.auth=true"
+            - "--spring.mail.properties.mail.smtp.starttls.enable=true"
+            - "--spring.mail.properties.mail.smtp.starttls.required=true"
+            - "--spring.mail.properties.mail.smtp.from={{ required "notifications require auth.smtp.envelopeFrom" $smtp.envelopeFrom }}"
+            {{- end }}
             - "--loculus.s3.enabled=$(S3_ENABLED)"
             {{- if $.Values.s3.enabled }}
             - "--loculus.s3.gc-enabled=$(S3_GC_ENABLED)"
@@ -135,6 +152,13 @@ spec:
                 secretKeyRef:
                   name: service-accounts
                   key: backendUserPassword
+            {{- if $.Values.notifications.awaitingApprovalReminder.enabled }}
+            - name: SPRING_MAIL_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: smtp-password
+                  key: secretKey
+            {{- end }}
             - name: DB_URL
               valueFrom:
                secretKeyRef:

@@ -2818,6 +2818,12 @@ auth:
   verifyEmail: false
   resetPasswordAllowed: true
   registrationAllowed: true
+notifications:
+  awaitingApprovalReminder:
+    enabled: false
+    runEverySeconds: 3600
+    minAgeHours: 24
+    periodDays: 7
 insecureCookies: false
 # Allow local Astro development against this realm. Keep disabled in production.
 # Existing Keycloak realms require manual redirect-allowlist updates.

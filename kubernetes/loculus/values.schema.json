@@ -1579,6 +1579,49 @@
         }
       }
     },
+    "notifications": {
+      "groups": ["backend"],
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Emails the backend sends to users. Requires `auth.smtp` when any kind is enabled.",
+      "properties": {
+        "awaitingApprovalReminder": {
+          "groups": ["backend"],
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Periodic digest reminding submitters of processed sequences they have not approved yet",
+          "properties": {
+            "enabled": {
+              "groups": ["backend"],
+              "type": "boolean",
+              "default": false,
+              "description": "Enable awaiting-approval reminder emails"
+            },
+            "runEverySeconds": {
+              "groups": ["backend"],
+              "type": "integer",
+              "minimum": 1,
+              "default": 3600,
+              "description": "How often the backend checks for submitters to remind"
+            },
+            "minAgeHours": {
+              "groups": ["backend"],
+              "type": "integer",
+              "minimum": 0,
+              "default": 24,
+              "description": "Only remind about sequences that finished processing at least this many hours ago"
+            },
+            "periodDays": {
+              "groups": ["backend"],
+              "type": "integer",
+              "minimum": 1,
+              "default": 7,
+              "description": "A user gets at most one reminder per period of this many days"
+            }
+          }
+        }
+      }
+    },
     "auth": {
       "groups": ["auth"],
       "type": "object",
