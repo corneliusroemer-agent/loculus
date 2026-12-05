@@ -3,7 +3,7 @@ import { test } from '../../fixtures/group.fixture';
 import { EditPage } from '../../pages/edit.page';
 import { ReviewPage } from '../../pages/review.page';
 import { SearchPage } from '../../pages/search.page';
-import { SingleSequenceSubmissionPage } from '../../pages/submission.page';
+import { BulkSubmissionPage, SingleSequenceSubmissionPage } from '../../pages/submission.page';
 import { SequenceDetailPage } from '../../pages/sequence-detail.page';
 import { randomUUID } from 'crypto';
 import { reloadUntilVisible } from '../../utils/reload-helpers';
@@ -42,34 +42,27 @@ test.describe('Sequence version banners', () => {
         groupId,
     }) => {
         test.setTimeout(420_000);
-        void groupId;
 
         const uuid = randomUUID();
-        const submissionPage = new SingleSequenceSubmissionPage(page);
         const search = new SearchPage(page);
 
         // Submit two sequences - one to revise, one to revoke
-        await page.goto('/');
-        await submissionPage.completeSubmission(
+        const reviewPage = await new BulkSubmissionPage(page).submitEntries(groupId, [
             {
                 submissionId: 'to-revise',
                 collectionCountry: 'France',
                 collectionDate: '2023-01-01',
                 authorAffiliations: uuid,
+                sequence: TEST_SEQUENCE,
             },
-            { main: TEST_SEQUENCE },
-        );
-
-        await page.goto('/');
-        const reviewPage = await submissionPage.completeSubmission(
             {
                 submissionId: 'to-revoke',
                 collectionCountry: 'Germany',
                 collectionDate: '2023-01-02',
                 authorAffiliations: uuid,
+                sequence: TEST_SEQUENCE,
             },
-            { main: TEST_SEQUENCE },
-        );
+        ]);
 
         // Release both sequences
         await reviewPage.waitForZeroProcessing();
