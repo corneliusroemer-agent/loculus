@@ -17,6 +17,34 @@ Revocation can only be done by members of the group that originally submitted th
 
 The sequence is now revoked.
 
+### API
+
+Revocation can also be requested through the HTTP API. You will need to:
+
+1. To identify the URL to the backend of the Loculus instance, see [Where are the APIs?](../../introduction/api-overview/#where-are-the-apis).
+2. Retrieve an authentication JSON web token: see the [Authenticating via API guide](../authenticate-via-api/).
+3. Send a POST request:
+   - The API path to use is: `<Backend URL>/<organism>/revoke`
+   - The header should contain
+     - `Authorization: Bearer <authentication-token>`
+     - `Content-Type: application/json`
+   - The request body should be JSON with an `accessions` key, listing the Loculus [accession numbers](../../reference/glossary/#accession) to revoke. Optionally, a `versionComment` with the reason for the revocation can be included.
+
+Below you can see an example of revoking a sequence through the API with cURL:
+
+```
+curl -X 'POST' \
+  '<Backend URL>/<organism>/revoke' \
+  -H 'accept: application/json' \
+  -H 'Authorization: Bearer <authentication token>' \
+  -H 'Content-Type: application/json' \
+  -d '{"accessions": ["<accession>"], "versionComment": "<reason for revocation>"}'
+```
+
+The request only succeeds if you are a member of the group that submitted the sequence, and the latest version of each accession has been released and is not itself a revocation. If any of the accessions cannot be revoked, the whole request fails and none of them are revoked.
+
+The response lists the accession and version of each revocation created. Revoking creates a new version of the sequence entry which is staged for approval: you will have to approve the revocation before it is released. You can see how to do this [here](../approve-submissions/).
+
 ## How to restore a revoked sequence
 
 A revoked sequence can be restored by adding a new version which is no longer marked as revoked.

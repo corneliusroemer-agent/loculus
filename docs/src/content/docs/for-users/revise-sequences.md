@@ -40,3 +40,32 @@ To submit a revision, navigate to the `Submit` section of the Loculus website us
 Just as with an original submission, drag and drop (or select) the files where you have made the appropriate revisions. Click 'Upload' and proceed through the confirmation steps.
 
 You will be directed to the same processing page as you're taken to during initial submission, where you can view the sequences and their changes before releasing them. Once released, these changes will appear in the database after a few minutes, with the version numbers incremented.
+
+### API
+
+Revisions can also be submitted programmatically, using the same metadata and FASTA files as described above. To submit a revision through the HTTP API you will need to:
+
+1. To identify the URL to the backend of the Loculus instance, see [Where are the APIs?](../../introduction/api-overview/#where-are-the-apis).
+2. Retrieve an authentication JSON web token: see the [Authenticating via API guide](../authenticate-via-api/).
+3. Send a POST request:
+   - The API path to use is: `<Backend URL>/<organism>/revise`
+   - The header should contain
+     - `Authorization: Bearer <authentication-token>`
+     - `Content-Type: multipart/form-data`
+   - The request body should contain the metadata TSV under the key `metadataFile` — it must include the `accession` column as described above — and, if the organism supports sequence files, the FASTA file under the key `sequenceFile`.
+
+Below you can see an example of submitting a revision to the API with cURL:
+
+```
+curl -X 'POST' \
+  '<Backend URL>/<organism>/revise' \
+  -H 'accept: application/json' \
+  -H 'Authorization: Bearer <authentication token>' \
+  -H 'Content-Type: multipart/form-data' \
+  -F 'metadataFile=@<metadata file name>' \
+  -F 'sequenceFile=@<fasta file name>'
+```
+
+In contrast to submitting new sequences, no group ID or data use terms are specified: a revision stays in the group that made the original submission, and keeps the data use terms of that submission. You can only revise sequences that your group submitted, whose latest version has been released.
+
+The response lists the accession, new version and submission ID of each revised sequence entry. As with revisions submitted through the website, the revised data will now be processed, and you will have to approve the new versions before they are finalized. You can see how to do this [here](../approve-submissions/).
