@@ -10,7 +10,27 @@ The website writes JSON log lines to stdout. If your cluster ships container log
 The website writes one line per server-rendered page or API call, after the response body has been sent:
 
 ```json
-{"type":"request","instance":"RequestLog","level":"info","method":"GET","route":"/[organism]/search","path":"/mpox/search","query":"geoLocCountry=Kenya","organism":"mpox","status":200,"durationMs":412,"headersMs":95,"requestId":"…","username":"…","loggedIn":true,"client":"browser","loculusClient":null,"userAgent":"…","referrer":"…","traceId":"…"}
+{
+  "type": "request",
+  "instance": "RequestLog",
+  "level": "info",
+  "method": "GET",
+  "route": "/[organism]/search",
+  "path": "/mpox/search",
+  "query": "geoLocCountry=Kenya",
+  "organism": "mpox",
+  "status": 200,
+  "durationMs": 412,
+  "headersMs": 95,
+  "requestId": "…",
+  "username": "…",
+  "loggedIn": true,
+  "client": "browser",
+  "loculusClient": null,
+  "userAgent": "…",
+  "referrer": "…",
+  "traceId": "…"
+}
 ```
 
 - The response carries the request id as `X-Request-Id`. When a user reports an error, ask them for it.
@@ -23,13 +43,13 @@ Set `website.websiteConfig.enableUsageEvents: true` to turn it on. It is off by 
 
 When it is on, the browser loads the [Grafana Faro](https://grafana.com/oss/faro/) web SDK and sends what it captures to the website's own `/api/usage` endpoint. Nothing is sent to third parties. The endpoint writes each item as a `"type":"usage"` log line with the session id, page, browser and logged-in user. The `kind` field says which item it is:
 
-| `kind` | What |
-|---|---|
-| `event` | Page views and navigation, sessions, clicks on any interactive element (`click`), user actions on `data-testid` elements, and search and download events: `search`, `search_ready`, `search_error`, `download` |
-| `console` | `console.warn` and `console.error` in the browser |
-| `exception` | Uncaught errors and unhandled promise rejections, with stack trace |
-| `measurement` | Core Web Vitals and page and resource timing |
-| `span` | OpenTelemetry traces of the browser's fetch and XHR calls, including its LAPIS queries |
+| `kind`        | What                                                                                                                                                                                                           |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `event`       | Page views and navigation, sessions, clicks on any interactive element (`click`), user actions on `data-testid` elements, and search and download events: `search`, `search_ready`, `search_error`, `download` |
+| `console`     | `console.warn` and `console.error` in the browser                                                                                                                                                              |
+| `exception`   | Uncaught errors and unhandled promise rejections, with stack trace                                                                                                                                             |
+| `measurement` | Core Web Vitals and page and resource timing                                                                                                                                                                   |
+| `span`        | OpenTelemetry traces of the browser's fetch and XHR calls, including its LAPIS queries                                                                                                                         |
 
 Example LogQL queries:
 
