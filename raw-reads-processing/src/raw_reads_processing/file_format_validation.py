@@ -55,6 +55,18 @@ _DUPLICATE_READ_NAME_RE = re.compile(
     r'Multiple \(\d+\) occurrences of read name "([^"]*)"'
 )
 
+# readtools quotes the offending line verbatim in its output, which for long
+# reads can be tens of kilobytes of sequence. Cap the quoted parts at this
+# length rather than capping the message as a whole, so that the duplicate
+# read name hint we compose ourselves (longer than this cap) stays intact.
+QUOTED_ERROR_MAX_LENGTH = 100
+
+
+def _truncate_quoted(text: str) -> str:
+    if len(text) > QUOTED_ERROR_MAX_LENGTH:
+        return text[:QUOTED_ERROR_MAX_LENGTH].rstrip() + "..."
+    return text
+
 
 def _condense_duplicate_read_name_errors(details: str) -> str:
     """Collapse readtools' per-read duplicate-name complaints into one hint.
@@ -71,7 +83,7 @@ def _condense_duplicate_read_name_errors(details: str) -> str:
     """
     first_match = _DUPLICATE_READ_NAME_RE.search(details)
     if first_match is None:
-        return details
+        return _truncate_quoted(details)
     condensed = (
         "The same read name appears more than once in this file "
         f'(for example "{first_match.group(1)}"). This usually means the file is an '
@@ -82,7 +94,9 @@ def _condense_duplicate_read_name_errors(details: str) -> str:
     )
     stripped = _DUPLICATE_READ_NAME_RE.sub("", details)
     remainder = "; ".join(filter(None, (part.strip() for part in stripped.split(";"))))
-    return f"{condensed}; {remainder}" if remainder else condensed
+    if remainder:
+        return f"{condensed}; {_truncate_quoted(remainder)}"
+    return condensed
 
 
 def _parse_validation_error(stdout: str, stderr: str) -> str:
