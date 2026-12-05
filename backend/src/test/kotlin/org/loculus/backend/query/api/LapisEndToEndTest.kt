@@ -47,7 +47,7 @@ class LapisEndToEndTest {
         val provider = object : OrganismIndexProvider {
             override fun get(organism: String): OrganismIndex = index
         }
-        MockMvcBuilders.standaloneSetup(LapisQueryController(schemas, provider, DefaultQueryRequestParser(), store))
+        MockMvcBuilders.standaloneSetup(LapisQueryController(schemas, provider, store))
             .setControllerAdvice(LapisExceptionHandler(schemas))
             .build()
     }

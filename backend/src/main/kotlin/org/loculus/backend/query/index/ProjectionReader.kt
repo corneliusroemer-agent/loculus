@@ -20,14 +20,6 @@ internal class ProjectionReader(private val schema: QuerySchema, private val dic
     private val jsonFactory = JsonFactory()
     private val fieldIndex: Map<String, Int> = schema.metadata.withIndex().associate { (i, f) -> f.name to i }
 
-    fun streamAll(connection: Connection, fetchSize: Int = 5000, consumer: (IndexRow) -> Unit) {
-        connection.prepareStatement("$SELECT where e.organism = ? order by e.id").use { statement ->
-            statement.fetchSize = fetchSize
-            statement.setString(1, schema.organism)
-            statement.executeQuery().use { rs -> readRows(rs, consumer) }
-        }
-    }
-
     /** rows with fromId <= id <= toId in id order */
     fun streamRange(
         connection: Connection,

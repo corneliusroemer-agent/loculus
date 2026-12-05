@@ -776,50 +776,19 @@ class InMemoryOrganismIndex(override val schema: QuerySchema, initialCapacity: I
         }
     }
 
+    /**
+     * Groups by one dense key: counts per key and first-seen order per 65536-id chunk (in parallel for large sets,
+     * else one pass over all ids), merged in chunk (= id) order.
+     */
     private fun aggregateSingleDense(ids: RoaringBitmap, source: GroupKeySource): List<AggregatedRow> {
-        if (ids.cardinality >= PARALLEL_MIN && source.denseRange <= MAX_PARALLEL_DENSE_RANGE) {
-            return aggregateSingleDenseParallel(ids, source)
-        }
-        val counts = LongArray(source.denseRange)
-        val order = IntArray(source.denseRange)
-        var groups = 0
-        if (source is StringColumn) {
-            forEachId(ids) { id ->
-                val k = source.code(id) + 1
-                if (counts[k]++ == 0L) order[groups++] = k
-            }
-        } else {
-            forEachId(ids) { id ->
-                val k = source.key(id).toInt()
-                if (counts[k]++ == 0L) order[groups++] = k
-            }
-        }
-        return (0 until groups).map { g ->
-            val k = order[g]
-            AggregatedRow(listOf(source.decode(k.toLong())), counts[k])
-        }
-    }
-
-    /** per-chunk counts and first-seen orders, merged in chunk (= id) order */
-    private fun aggregateSingleDenseParallel(ids: RoaringBitmap, source: GroupKeySource): List<AggregatedRow> {
         val range = source.denseRange
-        val parts = mapChunks(ids) { start, end ->
-            val counts = LongArray(range)
-            val order = IntArray(range)
-            var groups = 0
-            if (source is StringColumn) {
-                forEachIdIn(ids, start, end) { id ->
-                    val k = source.code(id) + 1
-                    if (counts[k]++ == 0L) order[groups++] = k
-                }
-            } else {
-                forEachIdIn(ids, start, end) { id ->
-                    val k = source.key(id).toInt()
-                    if (counts[k]++ == 0L) order[groups++] = k
-                }
-            }
-            Triple(counts, order, groups)
+        val parallel = ids.cardinality >= PARALLEL_MIN && range <= MAX_PARALLEL_DENSE_RANGE
+        val parts = if (parallel) {
+            mapChunks(ids) { start, end -> countDense(ids, start, end, source) }
+        } else {
+            listOf(countDense(ids, 0, -1, source))
         }
+        if (parts.size == 1) return denseRows(source, parts[0].first, parts[0].second, parts[0].third)
         val total = LongArray(range)
         val order = IntArray(range)
         var groups = 0
@@ -830,11 +799,39 @@ class InMemoryOrganismIndex(override val schema: QuerySchema, initialCapacity: I
                 total[k] += counts[k]
             }
         }
-        return (0 until groups).map { g ->
-            val k = order[g]
-            AggregatedRow(listOf(source.decode(k.toLong())), total[k])
-        }
+        return denseRows(source, total, order, groups)
     }
+
+    /** counts per dense key of the ids in [start, end) and the keys in first-seen order */
+    private fun countDense(
+        ids: RoaringBitmap,
+        start: Int,
+        end: Int,
+        source: GroupKeySource,
+    ): Triple<LongArray, IntArray, Int> {
+        val counts = LongArray(source.denseRange)
+        val order = IntArray(source.denseRange)
+        var groups = 0
+        if (source is StringColumn) {
+            // the common case, without the virtual key() call
+            forEachIdIn(ids, start, end) { id ->
+                val k = source.code(id) + 1
+                if (counts[k]++ == 0L) order[groups++] = k
+            }
+        } else {
+            forEachIdIn(ids, start, end) { id ->
+                val k = source.key(id).toInt()
+                if (counts[k]++ == 0L) order[groups++] = k
+            }
+        }
+        return Triple(counts, order, groups)
+    }
+
+    private fun denseRows(source: GroupKeySource, counts: LongArray, order: IntArray, groups: Int) =
+        (0 until groups).map { g ->
+            val k = order[g]
+            AggregatedRow(listOf(source.decode(k.toLong())), counts[k])
+        }
 
     /** groups by several dense keys: per-chunk hash maps of the composite key, merged in chunk order */
     private fun aggregateDenseParallel(
@@ -959,10 +956,9 @@ class InMemoryOrganismIndex(override val schema: QuerySchema, initialCapacity: I
         val radix = LongArray(m) { if (sources[it].denseRange > 0) sources[it].denseRange.toLong() else n + 1L }
         var product = 1.0
         radix.forEach { product *= it.toDouble() }
-        // composite key -> group: a direct table for small key spaces, else a hash map
-        val table = if (product <= MAX_DIRECT_GROUP_TABLE) IntArray(product.toInt()) else null
-        val groupIndex = if (table == null && product < 9.0e18) LongIntMap() else null
-        val fallback = if (table == null && groupIndex == null) HashMap<List<Long>, Int>() else null
+        // composite key -> group; a list-keyed map only when the composite does not fit in a long
+        val groupIndex = if (product < 9.0e18) LongIntMap() else null
+        val fallback = if (groupIndex == null) HashMap<List<Long>, Int>() else null
         val groupComposite = LongArrayList()
         val groupTuples = ArrayList<LongArray>()
         var counts = LongArray(64)
@@ -983,21 +979,7 @@ class InMemoryOrganismIndex(override val schema: QuerySchema, initialCapacity: I
                 }
                 composite = composite * radix[f] + local[f]
             }
-            val g = when {
-                table != null -> {
-                    val stored = table[composite.toInt()]
-                    if (stored == 0) {
-                        table[composite.toInt()] = groups + 1
-                        groups
-                    } else {
-                        stored - 1
-                    }
-                }
-
-                groupIndex != null -> groupIndex.getOrPut(composite, groups)
-
-                else -> fallback!!.getOrPut(local.toList()) { groups }
-            }
+            val g = groupIndex?.getOrPut(composite, groups) ?: fallback!!.getOrPut(local.toList()) { groups }
             if (g == groups) {
                 if (fallback != null) groupTuples.add(local.copyOf()) else groupComposite.add(composite)
                 if (groups == counts.size) counts = counts.copyOf(groups * 2)
@@ -1052,7 +1034,9 @@ class InMemoryOrganismIndex(override val schema: QuerySchema, initialCapacity: I
             return@read result
         }
         val keys = SortKeys(orderBy.map { column(it.field) }, orderBy.map { it.direction }, live)
-        if (random == null && orderBy.isNotEmpty() && usePermutations && n.toLong() * 64 >= alive.cardinality) {
+        if (random == null && orderBy.isNotEmpty() && usePermutations &&
+            walkBeatsSort(n, alive.cardinality, from, limit)
+        ) {
             val permutation = permutations.firstOrNull { it.column === keys.cols[0] }
             if (permutation != null) {
                 selectByPermutation(permutation, keys, orderBy, live, from, limit)?.let { return@read it }
@@ -1243,18 +1227,7 @@ class InMemoryOrganismIndex(override val schema: QuerySchema, initialCapacity: I
 
     override fun mutations(ids: RoaringBitmap, type: SequenceType, minProportion: Double): List<MutationRow> {
         smallSetRows(ids)?.let { return SmallSetCounts.mutations(schema, it, type, minProportion) }
-        return bitmapMutations(ids, type, minProportion, complementRows(ids))
-    }
-
-    /** rows of alive \ ids from [rowLoader] if that complement is small (read outside the lock) */
-    private fun complementRows(ids: RoaringBitmap): List<IndexRow>? {
-        val loader = rowLoader ?: return null
-        val complement = lock.read {
-            if (alive.cardinality - RoaringBitmap.andCardinality(ids, alive) > COMPLEMENT_ROWS_LIMIT) return null
-            RoaringBitmap.andNot(alive, ids)
-        }
-        if (complement.isEmpty) return null
-        return loader(complement.toArray().asList())
+        return bitmapMutations(ids, type, minProportion)
     }
 
     /** rows of [ids] from [rowLoader] if the set is small enough to count directly (read outside the lock) */
@@ -1277,171 +1250,73 @@ class InMemoryOrganismIndex(override val schema: QuerySchema, initialCapacity: I
         val gaps: IntArray?,
         /** present \ ids when counting as "all minus complement" (cardinalities = counts over all present) */
         val complement: RoaringBitmap?,
-        /** counts of the complement per (position * alphabet size + symbol), from its rows */
-        val complementCounts: LongIntMap?,
     )
 
-    private fun bitmapMutations(
-        ids: RoaringBitmap,
-        type: SequenceType,
-        minProportion: Double,
-        complementRows: List<IndexRow>? = null,
-    ): List<MutationRow> = lock.read {
-        val seqs = if (type == SequenceType.NUCLEOTIDE) schema.nucleotideSequences else schema.genes
-        fun prepare(index: Int): MutationInput? {
-            val seq = sequence(index)
-            val filtered = forIntersections(RoaringBitmap.and(ids, seq.present))
-            val n = filtered.cardinality
-            if (n == 0) return null
-            val complementSize = seq.present.cardinality - n
-            val gapRuns = seq.gapRuns
-            if (complementSize == 0) {
-                val gaps = if (gapRuns) seq.gaps.countsAll() else null
-                return MutationInput(seq, filtered, n, seq.mutationCounts, seq.missingCountsAll(), gaps, null, null)
-            }
-            if (complementRows != null) {
-                val fromRows = complementFromRows(seq, filtered, complementRows)
-                if (fromRows == null) complementRowFallbacks.incrementAndGet()
-                fromRows?.let { (codeCounts, complementMissing, complementGaps) ->
-                    val all = seq.missingCountsAll()
-                    val missing = IntArray(all.size) { all[it] - complementMissing[it] }
-                    val gaps = if (gapRuns) {
-                        val allGaps = seq.gaps.countsAll()
-                        IntArray(allGaps.size) { allGaps[it] - complementGaps[it] }
-                    } else {
-                        null
+    private fun bitmapMutations(ids: RoaringBitmap, type: SequenceType, minProportion: Double): List<MutationRow> =
+        lock.read {
+            val seqs = if (type == SequenceType.NUCLEOTIDE) schema.nucleotideSequences else schema.genes
+            fun prepare(index: Int): MutationInput? {
+                val seq = sequence(index)
+                val filtered = forIntersections(RoaringBitmap.and(ids, seq.present))
+                val n = filtered.cardinality
+                if (n == 0) return null
+                val complementSize = seq.present.cardinality - n
+                val gapRuns = seq.gapRuns
+                if (complementSize == 0) {
+                    val gaps = if (gapRuns) seq.gaps.countsAll() else null
+                    return MutationInput(seq, filtered, n, seq.mutationCounts, seq.missingCountsAll(), gaps, null)
+                }
+                if (complementSize <= n * COMPLEMENT_FRACTION) {
+                    // almost all entries (e.g. "latest versions" with a few revisions/revocations): counts over all
+                    // present entries minus the counts over the (small) complement
+                    val complement = forIntersections(RoaringBitmap.andNot(seq.present, filtered))
+                    fun allMinusComplement(runs: RunIndex): IntArray {
+                        val all = runs.countsAll()
+                        val ofComplement = runs.countsOver(complement)
+                        return IntArray(all.size) { all[it] - ofComplement[it] }
                     }
-                    return MutationInput(seq, filtered, n, seq.mutationCounts, missing, gaps, null, codeCounts)
+                    val missing = allMinusComplement(seq.missing)
+                    val gaps = if (gapRuns) allMinusComplement(seq.gaps) else null
+                    return MutationInput(seq, filtered, n, seq.mutationCounts, missing, gaps, complement)
                 }
+                val gaps = if (gapRuns) seq.gaps.countsOver(filtered) else null
+                return MutationInput(seq, filtered, n, null, seq.missingCountsOver(filtered), gaps, null)
             }
-            if (complementSize <= n * COMPLEMENT_FRACTION) {
-                // almost all entries (e.g. "latest versions" with a few revisions/revocations): counts over all
-                // present entries minus the counts over the (small) complement
-                val complement = forIntersections(RoaringBitmap.andNot(seq.present, filtered))
-                fun allMinusComplement(runs: RunIndex): IntArray {
-                    val all = runs.countsAll()
-                    val ofComplement = runs.countsOver(complement)
-                    return IntArray(all.size) { all[it] - ofComplement[it] }
-                }
-                val missing = allMinusComplement(seq.missing)
-                val gaps = if (gapRuns) allMinusComplement(seq.gaps) else null
-                return MutationInput(seq, filtered, n, seq.mutationCounts, missing, gaps, complement, null)
+            val parallel = parallelMutations
+            val inputs: List<MutationInput?> = if (parallel && seqs.size > 1) {
+                parallelPool.submit<List<MutationInput?>> {
+                    seqs.parallelStream().map { prepare(it.index) }.toList()
+                }.get()
+            } else {
+                seqs.map { prepare(it.index) }
             }
-            val gaps = if (gapRuns) seq.gaps.countsOver(filtered) else null
-            return MutationInput(seq, filtered, n, null, seq.missingCountsOver(filtered), gaps, null, null)
-        }
-        val parallel = parallelMutations
-        val inputs: List<MutationInput?> = if (parallel && seqs.size > 1) {
-            parallelPool.submit<List<MutationInput?>> {
-                seqs.parallelStream().map { prepare(it.index) }.toList()
-            }.get()
-        } else {
-            seqs.map { prepare(it.index) }
-        }
-        // all (sequence, block) tasks of all sequences in one parallel pass, results in (sequence, block) order
-        val tasks = ArrayList<Pair<MutationInput, Int>>()
-        inputs.filterNotNull().forEach { input ->
-            for (k in 0..(input.seq.length shr SequenceIndex.BLOCK_SHIFT)) tasks.add(input to k)
-        }
-        val compute = { task: Pair<MutationInput, Int> ->
-            val input = task.first
-            mutationsInBlock(
-                input.seq,
-                task.second,
-                input.filtered,
-                input.n,
-                input.cardinalities,
-                input.complement,
-                input.complementCounts,
-                input.missing,
-                input.gaps,
-                minProportion,
-            )
-        }
-        val allFull = inputs.all { it == null || (it.cardinalities != null && it.complement == null) }
-        val perTask: List<List<MutationRow>> = if (!parallel || allFull) {
-            tasks.map(compute)
-        } else {
-            parallelPool.submit<List<List<MutationRow>>> { tasks.parallelStream().map(compute).toList() }.get()
-        }
-        perTask.flatten()
-    }
-
-    /**
-     * Code counts (position * alphabet size + symbol), per-position missing counts and per-position counts of
-     * gaps stored as runs of the complement present \ [filtered], from the complement's projection [rows]; null
-     * if the rows do not match the index (an entry changed after the index was updated), in which case the
-     * bitmaps are used ([complementRowFallbacks]).
-     */
-    private fun complementFromRows(
-        seq: SequenceIndex,
-        filtered: RoaringBitmap,
-        rows: List<IndexRow>,
-    ): Triple<LongIntMap, IntArray, IntArray>? {
-        val seqIndex = seq.schema.index
-        val size = seq.alphabet.size
-        val complementSize = seq.present.cardinality - filtered.cardinality
-        val counts = LongIntMap()
-        val diff = IntArray(seq.length + 2)
-        val gapDiff = IntArray(seq.length + 2)
-        var matched = 0
-        for (row in rows) {
-            val rowPresent = seqIndex in row.presentSequences
-            if (rowPresent != seq.present.contains(row.id)) return null
-            if (!rowPresent || filtered.contains(row.id)) continue
-            matched++
-            val codes = row.mutations.filter { MutationCode.seqIndex(it) == seqIndex }.distinct()
-            for (code in codes) {
-                val position = MutationCode.position(code)
-                val symbol = MutationCode.symbolIndex(code)
-                if (position < 1 || position > seq.length || symbol >= size) continue
-                // the implicit symbol is not stored (see SequenceIndex.localReference)
-                if (symbol == seq.implicitSymbol(position)) continue
-                if (symbol == seq.gapSymbol && seq.gapAsRun(position)) continue
-                if (seq.mutations[position]?.get(symbol)?.contains(row.id) != true) return null
-                counts.increment((position * size + symbol).toLong())
+            // all (sequence, block) tasks of all sequences in one parallel pass, results in (sequence, block) order
+            val tasks = ArrayList<Pair<MutationInput, Int>>()
+            inputs.filterNotNull().forEach { input ->
+                for (k in 0..(input.seq.length shr SequenceIndex.BLOCK_SHIFT)) tasks.add(input to k)
             }
-            val gapRuns = seq.gapRunsOf(codes.toIntArray())
-            for (r in 0 until gapRuns.size / 2) {
-                gapDiff[gapRuns[2 * r]]++
-                gapDiff[gapRuns[2 * r + 1]]--
+            val compute = { task: Pair<MutationInput, Int> ->
+                val input = task.first
+                mutationsInBlock(
+                    input.seq,
+                    task.second,
+                    input.filtered,
+                    input.n,
+                    input.cardinalities,
+                    input.complement,
+                    input.missing,
+                    input.gaps,
+                    minProportion,
+                )
             }
-            val runs = ArrayList<Int>()
-            forEachRun(row.missing) { s, start, end ->
-                val from = maxOf(1, start)
-                val until = minOf(seq.length + 1, end)
-                if (s === seq && from < until) {
-                    diff[from]++
-                    diff[until]--
-                    runs.addAll(listOf(start, end))
-                }
+            val allFull = inputs.all { it == null || (it.cardinalities != null && it.complement == null) }
+            val perTask: List<List<MutationRow>> = if (!parallel || allFull) {
+                tasks.map(compute)
+            } else {
+                parallelPool.submit<List<List<MutationRow>>> { tasks.parallelStream().map(compute).toList() }.get()
             }
-            if (seq.hasLocalReference) {
-                // the reference is stored where it is not the implicit symbol: present, not missing, no code
-                val coded = codes.map { MutationCode.position(it) }.toIntArray().also { it.sort() }
-                var run = 0
-                for (position in seq.localReferencePositions) {
-                    while (run < runs.size / 2 && runs[2 * run + 1] <= position) run++
-                    if (run < runs.size / 2 && runs[2 * run] <= position) continue
-                    if (java.util.Arrays.binarySearch(coded, position) >= 0) continue
-                    val ref = seq.reference(position)
-                    if (seq.mutations[position]?.get(ref)?.contains(row.id) != true) return null
-                    counts.increment((position * size + ref).toLong())
-                }
-            }
+            perTask.flatten()
         }
-        if (matched != complementSize) return null
-        fun cumulative(d: IntArray): IntArray {
-            val out = IntArray(seq.length + 1)
-            var running = 0
-            for (p in 1..seq.length) {
-                running += d[p]
-                out[p] = running
-            }
-            return out
-        }
-        return Triple(counts, cumulative(diff), cumulative(gapDiff))
-    }
 
     private fun threshold(coverage: Long, minProportion: Double): Long =
         if (minProportion == 0.0) 0 else ceil(coverage.toDouble() * minProportion).toLong() - 1
@@ -1460,7 +1335,6 @@ class InMemoryOrganismIndex(override val schema: QuerySchema, initialCapacity: I
         n: Int,
         cardinalities: IntArray?,
         complement: RoaringBitmap?,
-        complementCounts: LongIntMap?,
         missing: IntArray,
         gaps: IntArray?,
         minProportion: Double,
@@ -1468,7 +1342,6 @@ class InMemoryOrganismIndex(override val schema: QuerySchema, initialCapacity: I
         // count over all present entries, minus the complement's if counting "all minus complement"
         fun countAll(index: Int, bm: RoaringBitmap): Long {
             val all = cardinalities!![index].toLong()
-            if (complementCounts != null) return all - maxOf(0, complementCounts.get(index.toLong()))
             return if (complement == null || all == 0L) all else all - RoaringBitmap.andCardinality(complement, bm)
         }
         val allCounts = seq.mutationCounts
@@ -1628,30 +1501,6 @@ class InMemoryOrganismIndex(override val schema: QuerySchema, initialCapacity: I
     /** for diagnostics and benchmarks */
     internal fun sequenceIndex(index: Int): SequenceIndex = sequence(index)
 
-    /** per sequence: number of mutation bitmaps, their containers, and missing runs */
-    fun structureStats(): Map<String, List<Long>> = lock.read {
-        sequences.filterNotNull().associate { seq ->
-            var bitmaps = 0L
-            var containers = 0L
-            for (perSymbol in seq.mutations) {
-                perSymbol?.forEach { bm ->
-                    if (bm != null) {
-                        bitmaps++
-                        containers += bm.containerPointer.let { p ->
-                            var c = 0L
-                            while (p.container != null) {
-                                c++
-                                p.advance()
-                            }
-                            c
-                        }
-                    }
-                }
-            }
-            seq.schema.name to listOf(bitmaps, containers, seq.missing.table.runCount)
-        }
-    }
-
     /** entries whose stored accessionVersion is not accession.version (expected 0; see [AccessionVersionColumn]) */
     fun accessionVersionExceptions(): Int = lock.read {
         columns.sumOf { (it as? AccessionVersionColumn)?.exceptionCount ?: 0 }
@@ -1673,14 +1522,32 @@ class InMemoryOrganismIndex(override val schema: QuerySchema, initialCapacity: I
         /** Loculus's accession field; with the primary key (accessionVersion) it is looked up by value */
         const val ACCESSION_FIELD = "accession"
 
-        /**
-         * complements whose rows did not match the index, so that their counts came from bitmaps instead (for
-         * tests: the fast path must be taken whenever the rows are current)
-         */
-        internal val complementRowFallbacks = java.util.concurrent.atomic.AtomicLong()
-
         /** [select] walks a sort permutation where one matches (switchable for tests and benchmarks) */
         @Volatile internal var usePermutations = true
+
+        /**
+         * Whether walking a presorted permutation for the first offset + limit of [n] selected ids (out of [alive])
+         * is cheaper than [select]'s fallback: the walk visits about k * alive / n positions (~36 ns each); the
+         * fallback is a top-k pass (n + k * log2(k) comparisons, ~5 ns each) when offset + limit < n / 4, else a
+         * sort (n * log2(n)). Measured at 1M and 5M entries: an unlimited select of a 2 % subset walks 23-25x
+         * slower than it sorts, a limit-100 select of a 1 % subset walks up to 10x slower than its top-k, while
+         * the search table (limit 100 over most entries) walks in microseconds instead of tens of milliseconds.
+         */
+        internal fun walkBeatsSort(n: Int, alive: Int, from: Int, limit: Int?): Boolean {
+            if (n < 2) return false
+            // a limited walk over a selection under 1/64 of the entries can exhaust its step budget when the
+            // selection sits at the far end of the order; top-k over so few ids is cheap anyway
+            if (limit != null && n.toLong() * 64 < alive) return false
+            val k = if (limit == null) n.toLong() else minOf(n.toLong(), from.toLong() + limit)
+            val steps = k * alive / n
+            fun log2(x: Long) = 64 - java.lang.Long.numberOfLeadingZeros(x)
+            val fallbackCost = if (limit != null && from.toLong() + limit < n / 4) {
+                n + k * log2(k)
+            } else {
+                n.toLong() * log2(n.toLong())
+            }
+            return steps * 8 <= fallbackCost
+        }
 
         /** stale entries past which the sort permutations are rebuilt (each select sorts the stale ones it selects) */
         internal fun permutationRebuildThreshold(size: Int): Int = (size / 64).coerceIn(1024, 20_000)
@@ -1695,15 +1562,11 @@ class InMemoryOrganismIndex(override val schema: QuerySchema, initialCapacity: I
          */
         const val SMALL_SET_LIMIT = 20
 
-        /** a complement (alive \ ids) of at most this many ids is counted from its rows (see [complementRows]) */
-        const val COMPLEMENT_ROWS_LIMIT = 100
-
         /** mutations / insertions over ids covering all but at most this fraction are counted as all - complement */
         private const val COMPLEMENT_FRACTION = 0.2
         private const val BULK_POSITIONS_PER_UNIT = 4000
         private const val MAX_DENSE_RANGE = 1L shl 20
         private const val MAX_PARALLEL_DENSE_RANGE = 1 shl 16
-        private const val MAX_DIRECT_GROUP_TABLE = (1 shl 22).toDouble()
         private val parallelPool: ForkJoinPool get() = indexPool
 
         /**
@@ -1771,5 +1634,3 @@ internal inline fun mergeSort(a: IntArray, crossinline compare: (Int, Int) -> In
     }
     if (src !== a) System.arraycopy(src, 0, a, 0, n)
 }
-
-private fun LongIntMap.increment(key: Long) = put(key, getOrPut(key, 0) + 1)

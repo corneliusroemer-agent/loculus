@@ -15,6 +15,8 @@ import org.loculus.backend.query.schema.MetadataField
 import org.loculus.backend.query.schema.QuerySchema
 import org.loculus.backend.query.schema.SequenceSchema
 import org.loculus.backend.query.schema.SequenceType
+import java.time.LocalDate
+import java.time.format.DateTimeParseException
 
 internal const val SILO_ERROR_PREFIX = "Error from SILO: "
 
@@ -107,6 +109,21 @@ internal object FilterFactory {
             siloError("The lineage '$lineage' is not a valid lineage for column '${field.name}'.")
         }
         return LineageIn(field.name, definition.resolve(lineage, includeSublineages))
+    }
+
+    /** "X.*" and "X*" include sublineages; a trailing dot is rejected ([label] names the lineage in the error) */
+    fun lineagePattern(schema: QuerySchema, field: MetadataField, value: String, label: String): Filter = when {
+        value.endsWith(".*") -> lineage(schema, field, value.substringBeforeLast(".*"), true)
+        value.endsWith('*') -> lineage(schema, field, value.substringBeforeLast('*'), true)
+        value.endsWith('.') -> badRequest("Invalid $label: $value must not end with a dot. Did you mean '$value*'?")
+        else -> lineage(schema, field, value, false)
+    }
+
+    /** epoch day of an ISO date; [context] prefixes the error ("dateFrom " or "") */
+    fun date(value: String, context: String): Int = try {
+        LocalDate.parse(value).toEpochDay().toInt()
+    } catch (e: DateTimeParseException) {
+        badRequest("$context'$value' is not a valid date: ${e.message}")
     }
 
     /** insertion symbols -> RE2: '?' -> '.*', aa '*' -> '\*', upper-cased */

@@ -36,6 +36,7 @@ import org.loculus.backend.controller.submission.SubmissionControllerClient
 import org.loculus.backend.controller.submission.SubmissionConvenienceClient
 import org.loculus.backend.query.QuerySchemaRegistry
 import org.loculus.backend.query.schema.QuerySchema
+import org.loculus.backend.query.store.SequenceDecompressor
 import org.loculus.backend.query.store.SequenceKind
 import org.loculus.backend.query.store.StoredMetadata
 import org.loculus.backend.query.store.StoredMetadataCompressor
@@ -73,7 +74,9 @@ class QueryProjectorTest(
     @MockkBean
     lateinit var keycloakAdapter: KeycloakAdapter
 
-    private val decompressor by lazy { SequenceDecompressor { compressionDictService.getDictById(it) } }
+    private val decompressor by lazy {
+        SequenceDecompressor(ZstdDictionaryCache { compressionDictService.getDictById(it) })
+    }
     private val metadataDictionaries by lazy { ZstdDictionaryCache { compressionDictService.getDictById(it) } }
 
     @BeforeEach
@@ -712,7 +715,7 @@ class QueryProjectorTest(
                     while (rs.next()) {
                         val dictId = rs.getInt(3).takeIf { _ -> !rs.wasNull() }
                         result[rs.getShort(1) to rs.getInt(2)] =
-                            decompressor.decompress(rs.getBytes(4), dictId) { b, n -> String(b, 0, n) }
+                            decompressor.decompress(dictId, rs.getBytes(4)).let { String(decompressor.buffer, 0, it) }
                     }
                     result
                 }

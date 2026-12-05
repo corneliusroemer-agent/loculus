@@ -14,12 +14,8 @@ import org.loculus.backend.query.QuerySchemaRegistry
 import org.loculus.backend.query.index.AggregatedRow
 import org.loculus.backend.query.index.OrganismIndex
 import org.loculus.backend.query.index.OrganismIndexProvider
-import org.loculus.backend.query.request.Compression
-import org.loculus.backend.query.request.DataFormat
 import org.loculus.backend.query.request.Endpoint
-import org.loculus.backend.query.request.QueryBadRequestException
-import org.loculus.backend.query.request.QueryRequest
-import org.loculus.backend.query.request.RandomOrder
+import org.loculus.backend.query.request.LapisRequestParser
 import org.springframework.http.MediaType
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.MvcResult
@@ -45,16 +41,6 @@ class LapisQueryControllerTest {
     )
     private var indexAvailable = true
 
-    private data class ParseCall(
-        val endpoint: Endpoint,
-        val pathSequenceName: String?,
-        val params: Map<String, List<Any?>>,
-        val isGet: Boolean,
-    )
-
-    private val parseCalls = mutableListOf<ParseCall>()
-    private var parsed: (Endpoint) -> QueryRequest = { QueryRequest(it) }
-
     private val mockMvc: MockMvc = run {
         val schemas = mockk<QuerySchemaRegistry>()
         every { schemas.get(any()) } returns null
@@ -68,12 +54,8 @@ class LapisQueryControllerTest {
                 null
             }
         }
-        val parser = QueryRequestParser { _, endpoint, name, params, isGet ->
-            parseCalls.add(ParseCall(endpoint, name, params, isGet))
-            parsed(endpoint)
-        }
         val store = FakeStore(mapOf(1 to """{"accessionVersion":"A.1","country":"CH"}"""))
-        MockMvcBuilders.standaloneSetup(LapisQueryController(schemas, provider, parser, store))
+        MockMvcBuilders.standaloneSetup(LapisQueryController(schemas, provider, store))
             .setControllerAdvice(LapisExceptionHandler(schemas))
             .build()
     }
@@ -83,9 +65,11 @@ class LapisQueryControllerTest {
         return if (started.request.isAsyncStarted) mockMvc.perform(asyncDispatch(started)).andReturn() else started
     }
 
+    private fun expectedFilter(vararg params: Pair<String, List<Any?>>) =
+        LapisRequestParser.parse(schema, Endpoint.AGGREGATED, null, mapOf(*params), true).filter
+
     @Test
     fun `GET aggregated returns the LAPIS envelope and headers`() {
-        parsed = { QueryRequest(it, fields = listOf("country")) }
         val result = perform(get("/test/sample/aggregated").param("fields", "country").param("country", "CH", "DE"))
         assertThat(result.response.status, equalTo(200))
         assertThat(result.response.getHeader("Content-Type"), equalTo("application/json"))
@@ -96,69 +80,72 @@ class LapisQueryControllerTest {
             jsonPath("\$.info.requestInfo").value(startsWith("Test Instance on localhost at ")),
         ).forEach { it.match(result) }
         assertThat(result.response.contentAsString, startsWith("""{"data":[{"count":3,"country":"CH"}],"info":{"""))
-        val call = parseCalls.first()
-        assertThat(call.endpoint, equalTo(Endpoint.AGGREGATED))
-        assertThat(call.isGet, equalTo(true))
-        assertThat(call.params["country"], contains("CH", "DE"))
-        assertThat(call.params["fields"], contains("country"))
+        assertThat(index.lastFilter, equalTo(expectedFilter("country" to listOf("CH", "DE"))))
     }
 
     @Test
-    fun `POST JSON bodies are flattened, objects kept`() {
+    fun `POST JSON and form bodies are parsed like GET parameters`() {
+        val expected = expectedFilter("country" to listOf("CH", "DE"))
         perform(
             post("/test/sample/aggregated")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(
-                    """{"fields":["country","date"],"limit":5,"country":null,
-                        |"orderBy":[{"field":"count","type":"descending"},"date"],"minProportion":0.5}
-                    """.trimMargin(),
-                ),
+                .content("""{"fields":["country"],"country":["CH","DE"]}"""),
         )
-        val call = parseCalls.single()
-        assertThat(call.isGet, equalTo(false))
-        assertThat(call.params["fields"], contains("country", "date"))
-        assertThat(call.params["limit"], contains(5))
-        assertThat(call.params["country"], contains(nullValue()))
-        assertThat(call.params["minProportion"], contains(0.5))
-        assertThat(call.params["orderBy"]!![0], equalTo(mapOf("field" to "count", "type" to "descending")))
-        assertThat(call.params["orderBy"]!![1], equalTo("date"))
-    }
-
-    @Test
-    fun `POST form bodies behave like GET`() {
+        assertThat(index.lastFilter, equalTo(expected))
+        index.lastFilter = null
         perform(
-            post("/test/sample/details")
+            post("/test/sample/aggregated")
                 .contentType(MediaType.APPLICATION_FORM_URLENCODED)
                 .content("fields=country&country=CH&country=DE"),
         )
-        val call = parseCalls.single()
-        assertThat(call.isGet, equalTo(true))
-        assertThat(call.params["country"], contains("CH", "DE"))
+        assertThat(index.lastFilter, equalTo(expected))
+    }
+
+    @Test
+    fun `JSON bodies are parsed as JSON, form bodies like GET`() {
+        // a string where JSON needs a number is rejected for JSON bodies only (the parser's isGet flag)
+        mockMvc.perform(
+            post("/test/sample/aggregated").contentType(MediaType.APPLICATION_JSON).content("""{"limit":"5"}"""),
+        )
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("\$.error.detail").value("limit must be a number or null, but was \"5\" (STRING)"))
+        val form = perform(
+            post(
+                "/test/sample/aggregated",
+            ).contentType(MediaType.APPLICATION_FORM_URLENCODED).content("fields=country&limit=5"),
+        )
+        assertThat(form.response.status, equalTo(200))
     }
 
     @Test
     fun `Accept header selects the data format when there is no dataFormat parameter`() {
-        perform(get("/test/sample/aggregated").header("Accept", "text/csv"))
-        assertThat(parseCalls.last().params["dataFormat"], contains("csv"))
-        perform(get("/test/sample/aggregated").header("Accept", "text/csv").param("dataFormat", "tsv"))
-        assertThat(parseCalls.last().params["dataFormat"], contains("tsv"))
-        perform(get("/test/sample/alignedNucleotideSequences").header("Accept", "application/x-ndjson"))
-        assertThat(parseCalls.last().params["dataFormat"], contains("ndjson"))
+        fun contentType(builder: RequestBuilder) = perform(builder).response.getHeader("Content-Type")
+        val aggregated = get("/test/sample/aggregated").param("fields", "country")
+        assertThat(contentType(aggregated.header("Accept", "text/csv")), startsWith("text/csv"))
+        assertThat(
+            contentType(
+                get("/test/sample/aggregated").param("fields", "country").param("dataFormat", "tsv")
+                    .header("Accept", "text/csv"),
+            ),
+            startsWith("text/tab-separated-values"),
+        )
+        assertThat(
+            contentType(get("/test/sample/alignedNucleotideSequences").header("Accept", "application/x-ndjson")),
+            startsWith("application/x-ndjson"),
+        )
     }
 
     @Test
     fun `download as file with compression`() {
-        parsed = {
-            QueryRequest(
-                it,
-                fields = listOf("country"),
-                dataFormat = DataFormat.CSV,
-                downloadAsFile = true,
-                downloadFileBasename = "my data ä",
-                compression = Compression.GZIP,
-            )
-        }
-        val result = perform(get("/test/sample/aggregated").header("Accept-Encoding", "zstd"))
+        val result = perform(
+            get("/test/sample/aggregated")
+                .param("fields", "country")
+                .param("dataFormat", "csv")
+                .param("downloadAsFile", "true")
+                .param("downloadFileBasename", "my data ä")
+                .param("compression", "gzip")
+                .header("Accept-Encoding", "zstd"),
+        )
         assertThat(result.response.getHeader("Content-Type"), equalTo("application/gzip"))
         assertThat(result.response.getHeader("Content-Encoding"), nullValue())
         assertThat(
@@ -173,8 +160,7 @@ class LapisQueryControllerTest {
 
     @Test
     fun `download as JSON is a bare array`() {
-        parsed = { QueryRequest(it, fields = listOf("country"), downloadAsFile = true) }
-        val result = perform(get("/test/sample/aggregated"))
+        val result = perform(get("/test/sample/aggregated").param("fields", "country").param("downloadAsFile", "true"))
         assertThat(result.response.contentAsString, equalTo("""[{"count":3,"country":"CH"}]"""))
         assertThat(
             result.response.getHeader("Content-Disposition"),
@@ -184,8 +170,10 @@ class LapisQueryControllerTest {
 
     @Test
     fun `Accept-Encoding zstd is used as Content-Encoding`() {
-        parsed = { QueryRequest(it, fields = listOf("country")) }
-        val result = perform(get("/test/sample/aggregated").header("Accept-Encoding", "gzip, deflate, br, zstd"))
+        val result = perform(
+            get("/test/sample/aggregated").param("fields", "country")
+                .header("Accept-Encoding", "gzip, deflate, br, zstd"),
+        )
         assertThat(result.response.getHeader("Content-Encoding"), equalTo("zstd"))
         assertThat(result.response.getHeader("Content-Type"), equalTo("application/json"))
         val text = ZstdInputStream(
@@ -196,8 +184,7 @@ class LapisQueryControllerTest {
 
     @Test
     fun `bad requests produce the LAPIS error envelope`() {
-        parsed = { throw QueryBadRequestException("Error from SILO: limit must be a positive number") }
-        mockMvc.perform(get("/test/sample/aggregated"))
+        mockMvc.perform(get("/test/sample/aggregated").param("limit", "0"))
             .andExpect(status().isBadRequest)
             .andExpect(header().string("Content-Type", "application/json"))
             .andExpect(jsonPath("\$.error.detail").value("Error from SILO: limit must be a positive number"))
@@ -207,8 +194,9 @@ class LapisQueryControllerTest {
             .andExpect(jsonPath("\$.info.dataVersion").value(nullValue()))
             .andExpect(jsonPath("\$.info.requestInfo").value(startsWith("Test Instance on localhost at ")))
 
-        parsed = { throw QueryBadRequestException("'foo' is not a valid sequence filter key.") }
-        mockMvc.perform(get("/test/sample/aggregated")).andExpect(jsonPath("\$.error.title").value("Bad Request"))
+        mockMvc.perform(get("/test/sample/aggregated").param("foo", "1"))
+            .andExpect(jsonPath("\$.error.title").value("Bad Request"))
+            .andExpect(jsonPath("\$.error.detail").value(startsWith("'foo' is not a valid sequence filter key.")))
     }
 
     @Test
@@ -229,11 +217,9 @@ class LapisQueryControllerTest {
     }
 
     @Test
-    fun `gene routes pass the path sequence name to the parser`() {
-        parsed = { QueryRequest(it, dataFormat = DataFormat.FASTA, sequenceIndices = listOf(1)) }
+    fun `gene routes are served`() {
         val result = perform(get("/test/sample/alignedAminoAcidSequences/E"))
         assertThat(result.response.status, equalTo(200))
-        assertThat(parseCalls.single().pathSequenceName, equalTo("E"))
         assertThat(result.response.getHeader("Content-Type"), equalTo("text/x-fasta;charset=UTF-8"))
     }
 
@@ -268,8 +254,7 @@ class LapisQueryControllerTest {
 
     @Test
     fun `responses carry a weak ETag, no-cache and Vary`() {
-        parsed = { QueryRequest(it, fields = listOf("country")) }
-        val result = perform(get("/test/sample/aggregated"))
+        val result = perform(get("/test/sample/aggregated").param("fields", "country"))
         assertThat(result.response.status, equalTo(200))
         assertThat(result.response.getHeader("ETag"), startsWith("W/\"1700000000-1700000000-"))
         assertThat(result.response.getHeader("Cache-Control"), equalTo("no-cache"))
@@ -298,23 +283,23 @@ class LapisQueryControllerTest {
     fun `the ETag differs by request, content encoding and index state`() {
         fun etag(builder: RequestBuilder) = perform(builder).response.getHeader("ETag")
         val plain = etag(get("/test/sample/details"))
-        parsed = { QueryRequest(it, limit = 10) }
-        val limited = etag(get("/test/sample/details"))
-        val gzip = etag(get("/test/sample/details").header("Accept-Encoding", "gzip"))
+        val limited = etag(get("/test/sample/details").param("limit", "10"))
+        val gzip = etag(get("/test/sample/details").param("limit", "10").header("Accept-Encoding", "gzip"))
         index.token = "next"
         val updated = etag(get("/test/sample/details"))
         assertThat(setOf(plain, limited, gzip, updated).size, equalTo(4))
 
-        val stale = perform(get("/test/sample/details").header("If-None-Match", limited!!))
+        val stale = perform(get("/test/sample/details").param("limit", "10").header("If-None-Match", limited!!))
         assertThat(stale.response.status, equalTo(200))
     }
 
     @Test
     fun `no ETag for an unseeded random order, nor when the index changed while the query ran`() {
-        parsed = { QueryRequest(it, random = RandomOrder(null)) }
-        assertThat(perform(get("/test/sample/details")).response.getHeader("ETag"), nullValue())
+        assertThat(
+            perform(get("/test/sample/details").param("orderBy", "random")).response.getHeader("ETag"),
+            nullValue(),
+        )
 
-        parsed = { QueryRequest(it) }
         index.onEvaluate = { index.token = "changed-during-query" }
         val result = perform(get("/test/sample/details"))
         assertThat(result.response.status, equalTo(200))
@@ -324,6 +309,23 @@ class LapisQueryControllerTest {
 }
 
 class LapisParamsTest {
+    @Test
+    fun `JSON bodies are flattened, objects kept`() {
+        val params = LapisParams.fromJson(
+            ByteArrayInputStream(
+                """{"fields":["country","date"],"limit":5,"country":null,
+                    |"orderBy":[{"field":"count","type":"descending"},"date"],"minProportion":0.5}
+                """.trimMargin().toByteArray(),
+            ),
+        )
+        assertThat(params["fields"], contains("country", "date"))
+        assertThat(params["limit"], contains(5))
+        assertThat(params["country"], contains(nullValue()))
+        assertThat(params["minProportion"], contains(0.5))
+        assertThat(params["orderBy"]!![0], equalTo(mapOf("field" to "count", "type" to "descending")))
+        assertThat(params["orderBy"]!![1], equalTo("date"))
+    }
+
     @Test
     fun `content negotiation`() {
         assertThat(LapisParams.dataFormatFromAccept(null, Endpoint.DETAILS), nullValue())

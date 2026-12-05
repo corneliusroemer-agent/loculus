@@ -110,6 +110,13 @@ class SyntheticIndexBenchmark {
             index.aggregate(latestIds, listOf("division", "host", "pangoLineage"))
         }
         measure("aggregate by date.isoWeek, country subset") { index.aggregate(countryIds, listOf("date.isoWeek")) }
+        measure("aggregate by country+date, country subset") { index.aggregate(countryIds, listOf("country", "date")) }
+        measure("aggregate by host+date.isoWeek, country subset") {
+            index.aggregate(countryIds, listOf("host", "date.isoWeek"))
+        }
+        measure("aggregate by division+host+lineage, country subset") {
+            index.aggregate(countryIds, listOf("division", "host", "pangoLineage"))
+        }
         val dateDesc = listOf(OrderByField("date", OrderDirection.DESCENDING))
         measure("select latest by date desc, limit 100 (search table)") {
             index.select(latestIds, dateDesc, null, 0, 100)
@@ -121,6 +128,39 @@ class SyntheticIndexBenchmark {
             index.select(latestIds, listOf(OrderByField("division", OrderDirection.ASCENDING)), null, 0, 100)
         }
         measure("select country subset, all, by date") { index.select(countryIds, dateDesc, null, 0, null) }
+        val walkOrSort = listOf("country subset" to countryIds, "latest" to latestIds)
+        for ((name, ids) in walkOrSort) {
+            for (limit in listOf(null, 10_000)) {
+                val label = "select $name (${ids.cardinality}), ${limit ?: "all"}, by date"
+                measure("$label, permutation") { index.select(ids, dateDesc, null, 0, limit) }
+                InMemoryOrganismIndex.usePermutations = false
+                measure("$label, sort") { index.select(ids, dateDesc, null, 0, limit) }
+                InMemoryOrganismIndex.usePermutations = true
+            }
+        }
+        // limit-100 selects of a ~1 % date range: against the walk direction (worst case) and along it
+        val dateAsc = listOf(OrderByField("date", OrderDirection.ASCENDING))
+        val newest = index.evaluate(And(listOf(latest, DateBetween("date", firstDay + 4 * 365 - 15, null))))
+        val oldest = index.evaluate(And(listOf(latest, DateBetween("date", null, firstDay + 14))))
+        for ((label, ids, order) in listOf(
+            Triple("newest 1 % (${newest.cardinality}), 100, by date asc", newest, dateAsc),
+            Triple("oldest 1 % (${oldest.cardinality}), 100, by date desc", oldest, dateDesc),
+            Triple("newest 1 % (${newest.cardinality}), 100, by date desc", newest, dateDesc),
+        )) {
+            measure("select $label, permutation") { index.select(ids, order, null, 0, 100) }
+            InMemoryOrganismIndex.usePermutations = false
+            measure("select $label, sort") { index.select(ids, order, null, 0, 100) }
+            InMemoryOrganismIndex.usePermutations = true
+        }
+        // all entries but a few: counted as all minus the complement's bitmaps
+        for (excluded in listOf(10, 100)) {
+            val most = all.clone().also { b -> all.toArray().take(excluded).forEach { b.remove(it) } }
+            for (proportion in listOf(0.05, 0.0)) {
+                measure("nucleotide mutations, all but $excluded, $proportion, complement from bitmaps") {
+                    index.mutations(most, SequenceType.NUCLEOTIDE, proportion)
+                }
+            }
+        }
         measure("nucleotide mutations, latest, 5 %") { index.mutations(latestIds, SequenceType.NUCLEOTIDE, 0.05) }
         measure("nucleotide mutations, all, 5 %") { index.mutations(all, SequenceType.NUCLEOTIDE, 0.05) }
         measure("nucleotide mutations, country subset, 5 %") {

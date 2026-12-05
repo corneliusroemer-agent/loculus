@@ -15,8 +15,6 @@ import org.loculus.backend.query.schema.FieldType
 import org.loculus.backend.query.schema.MetadataField
 import org.loculus.backend.query.schema.QuerySchema
 import org.loculus.backend.query.schema.SequenceSchema
-import java.time.LocalDate
-import java.time.format.DateTimeParseException
 
 /**
  * Parses raw LAPIS request parameters into a [QueryRequest].
@@ -404,18 +402,10 @@ private class RequestParsing(
         return AdvancedQueryParser.parse(schema, query)
     }
 
-    private fun lineageFilter(field: MetadataField, value: String?): Filter = when {
-        value == null -> FilterFactory.lineage(schema, field, null, false)
-
-        value.endsWith(".*") -> FilterFactory.lineage(schema, field, value.substringBeforeLast(".*"), true)
-
-        value.endsWith('*') -> FilterFactory.lineage(schema, field, value.substringBeforeLast('*'), true)
-
-        value.endsWith(
-            '.',
-        ) -> badRequest("Invalid pango lineage: $value must not end with a dot. Did you mean '$value*'?")
-
-        else -> FilterFactory.lineage(schema, field, value, false)
+    private fun lineageFilter(field: MetadataField, value: String?): Filter = if (value == null) {
+        FilterFactory.lineage(schema, field, null, false)
+    } else {
+        FilterFactory.lineagePattern(schema, field, value, "pango lineage")
     }
 
     private fun mapDateFilter(field: MetadataField, values: List<FilterValue>): Filter {
@@ -457,11 +447,7 @@ private class RequestParsing(
         return value.values[0]
     }
 
-    private fun parseDate(value: String, key: String): Int = try {
-        LocalDate.parse(value).toEpochDay().toInt()
-    } catch (e: DateTimeParseException) {
-        badRequest("$key '$value' is not a valid date: ${e.message}")
-    }
+    private fun parseDate(value: String, key: String): Int = FilterFactory.date(value, "$key ")
 
     private fun parseInt(value: String, key: String): Long = try {
         value.toInt().toLong()

@@ -224,29 +224,15 @@ class LapisSemanticsIndexTest {
     }
 
     @Test
-    fun `small complements are subtracted using their rows, stale rows fall back to bitmaps`() {
+    fun `selections above the small-set limit are counted from bitmaps without loading rows`() {
         val all = index.evaluate(True).toArray().toList()
         try {
+            index.rowLoader = { error("rows are only loaded for sets of at most 20 ids") }
             for (removed in listOf(listOf(0), listOf(5, 30000, 74260), (100 until 190).toList())) {
                 val kept = all - removed.toSet()
                 val bitmap = org.roaringbitmap.RoaringBitmap.bitmapOf(*kept.toIntArray())
                 val expected = SequenceType.entries.map { type ->
                     SmallSetCounts.mutations(schema, kept.map { allRows.getValue(it) }, type, 0.0)
-                }
-                index.rowLoader = { requested -> requested.mapNotNull { allRows[it] } }
-                assertThat(SequenceType.entries.map { index.mutations(bitmap, it, 0.0) }, equalTo(expected))
-                // a row that disagrees with the index (e.g. changed after the last index update) is not trusted
-                index.rowLoader = { requested ->
-                    requested.mapNotNull { allRows[it] }.map { row ->
-                        IndexRow(
-                            row.id,
-                            row.values,
-                            row.presentSequences,
-                            row.mutations + (1 shl 23 or (3 shl 5) or 4),
-                            row.missing,
-                            row.insertions,
-                        )
-                    }
                 }
                 assertThat(SequenceType.entries.map { index.mutations(bitmap, it, 0.0) }, equalTo(expected))
             }

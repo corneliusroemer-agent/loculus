@@ -42,7 +42,7 @@ class CacheTierTest {
 
         val admitted = tier.admit(tierEntry("strong", 3.0, 1_000_000)) as Admission.Admitted
         assertThat(admitted.evicted.map { it.key.requestHash }, equalTo(listOf("cheap")))
-        assertThat(tier.peek(CacheKey("o", "t", "cheap")), nullValue())
+        assertThat(tier.hit(CacheKey("o", "t", "cheap")), nullValue())
         // GDSF aging: new entries start at L = the evicted priority
         assertThat(tier.priorityOf(1, 1.0, 1_000_000), closeTo(2.0, 1e-9))
         // the newcomer was ranked before L rose: it is now the weakest

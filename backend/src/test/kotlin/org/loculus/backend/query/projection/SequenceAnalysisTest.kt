@@ -7,9 +7,13 @@ import com.fasterxml.jackson.databind.node.LongNode
 import com.fasterxml.jackson.databind.node.NullNode
 import com.fasterxml.jackson.databind.node.TextNode
 import com.github.luben.zstd.Zstd
+import com.github.luben.zstd.ZstdException
+import com.github.luben.zstd.ZstdOutputStream
 import org.hamcrest.MatcherAssert.assertThat
 import org.hamcrest.Matchers.equalTo
+import org.junit.jupiter.api.Assertions.assertTimeoutPreemptively
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
 import org.loculus.backend.api.Insertion
 import org.loculus.backend.query.schema.Alphabet
 import org.loculus.backend.query.schema.FieldType
@@ -17,6 +21,12 @@ import org.loculus.backend.query.schema.MetadataField
 import org.loculus.backend.query.schema.MutationCode
 import org.loculus.backend.query.schema.SequenceSchema
 import org.loculus.backend.query.schema.SequenceType
+import org.loculus.backend.query.store.SequenceDecompressor
+import org.loculus.backend.query.store.ZstdDictionaryCache
+import java.io.ByteArrayOutputStream
+import java.time.Duration
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicInteger
 
 class SequenceAnalysisTest {
     private val nuc = SequenceSchema("main", SequenceType.NUCLEOTIDE, 0, "ACGTACGTAC")
@@ -104,17 +114,71 @@ class SequenceAnalysisTest {
     }
 
     @Test
-    fun `decompressor handles frames with and without dictionary`() {
+    fun `decompressor handles frames with and without dictionary, unknown sizes and corrupt frames`() {
         val dict = "ACGTACGTACGTTTGACCA".repeat(10).toByteArray()
         val sequence = "ACGTACGTACGTTTGACCAN".repeat(50).toByteArray()
-        val withDict = Zstd.compressUsingDict(sequence, dict, 3)
-        val withoutDict = Zstd.compress(sequence, 3)
-        val decompressor = SequenceDecompressor { id -> if (id == 7) dict else error("unknown dict $id") }
+        val decompressor = SequenceDecompressor(
+            ZstdDictionaryCache { id ->
+                if (id ==
+                    7
+                ) {
+                    dict
+                } else {
+                    error("unknown $id")
+                }
+            },
+        )
+        fun text(dictId: Int?, frame: ByteArray): String {
+            val length = decompressor.decompress(dictId, frame)
+            return String(decompressor.buffer, 0, length)
+        }
+        fun streamed(bytes: ByteArray) =
+            ByteArrayOutputStream().also { out -> ZstdOutputStream(out).use { it.write(bytes) } }.toByteArray()
+        // larger than the initial 64 KiB buffer, so decompress replaces the buffer
+        val large = "ACGTTGCAN".repeat(30_000).toByteArray()
 
-        val a = decompressor.decompress(withDict, 7) { buffer, length -> String(buffer, 0, length) }
-        val b = decompressor.decompress(withoutDict, null) { buffer, length -> String(buffer, 0, length) }
-        assertThat(a, equalTo(String(sequence)))
-        assertThat(b, equalTo(String(sequence)))
+        assertThat(text(7, Zstd.compressUsingDict(sequence, dict, 3)), equalTo(String(sequence)))
+        assertThat(text(null, Zstd.compress(sequence, 3)), equalTo(String(sequence)))
+        assertThat(text(7, Zstd.compressUsingDict(large, dict, 3)), equalTo(String(large)))
+        assertThat(Zstd.getFrameContentSize(streamed(sequence)), equalTo(-1L))
+        assertThat(text(null, streamed(sequence)), equalTo(String(sequence)))
+        assertThat(text(null, streamed(large)), equalTo(String(large)))
+        assertThrows<IllegalStateException> { decompressor.decompress(null, ByteArray(32) { it.toByte() }) }
+        // an unknown-size frame that cannot be decoded fails instead of growing the buffer without end
+        val truncated = streamed(large).let { it.copyOf(it.size - 8) }
+        assertTimeoutPreemptively(Duration.ofSeconds(10)) {
+            assertThrows<ZstdException> { decompressor.decompress(null, truncated) }
+        }
+    }
+
+    @Test
+    fun `one decompressor per thread over a shared dictionary cache decompresses in parallel`() {
+        val dict = "ACGTACGTACGTTTGACCA".repeat(10).toByteArray()
+        val dictLoads = AtomicInteger()
+        val dictionaries = ZstdDictionaryCache {
+            dictLoads.incrementAndGet()
+            dict
+        }
+        val decompressors = ThreadLocal.withInitial { SequenceDecompressor(dictionaries) }
+        // every 50th sequence is larger than the initial 64 KiB buffer
+        val sequences = (0 until 400).map { i -> "ACGT".repeat(if (i % 50 == 0) 40_000 + i else 50 + i).toByteArray() }
+        val frames = sequences.mapIndexed { i, s ->
+            if (i % 2 == 0) Zstd.compressUsingDict(s, dict, 3) else Zstd.compress(s, 3)
+        }
+        val pool = Executors.newFixedThreadPool(8)
+        try {
+            val results = frames.indices.map { i ->
+                pool.submit<String> {
+                    val decompressor = decompressors.get()
+                    val length = decompressor.decompress(if (i % 2 == 0) 7 else null, frames[i])
+                    String(decompressor.buffer, 0, length)
+                }
+            }.map { it.get() }
+            assertThat(results, equalTo(sequences.map { String(it) }))
+            assertThat(dictLoads.get(), equalTo(1))
+        } finally {
+            pool.shutdown()
+        }
     }
 
     @Test

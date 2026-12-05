@@ -28,7 +28,6 @@ import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
-import org.springframework.stereotype.Component
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.RequestMapping
@@ -45,29 +44,6 @@ private val log = KotlinLogging.logger {}
 
 const val LAPIS_DATA_VERSION_HEADER = "Lapis-Data-Version"
 
-/** Seam for the request parser (tests use hand-built [QueryRequest]s). */
-fun interface QueryRequestParser {
-    fun parse(
-        schema: QuerySchema,
-        endpoint: Endpoint,
-        pathSequenceName: String?,
-        params: Map<String, List<Any?>>,
-        isGet: Boolean,
-    ): QueryRequest
-}
-
-@Component
-@ConditionalOnProperty(prefix = "loculus.query-engine", name = ["enabled"], havingValue = "true")
-class DefaultQueryRequestParser : QueryRequestParser {
-    override fun parse(
-        schema: QuerySchema,
-        endpoint: Endpoint,
-        pathSequenceName: String?,
-        params: Map<String, List<Any?>>,
-        isGet: Boolean,
-    ) = LapisRequestParser.parse(schema, endpoint, pathSequenceName, params, isGet)
-}
-
 /**
  * LAPIS-compatible query API served at /{organism}/sample/... (the website points its LAPIS URL at
  * http://<backend>/<organism>).
@@ -78,7 +54,6 @@ class DefaultQueryRequestParser : QueryRequestParser {
 class LapisQueryController(
     private val schemas: QuerySchemaRegistry,
     private val indexProvider: OrganismIndexProvider,
-    private val parser: QueryRequestParser,
     private val store: QueryStore,
     private val cache: ResponseCache? = null,
 ) {
@@ -119,7 +94,7 @@ class LapisQueryController(
             params
         }
         val tStart = System.nanoTime()
-        val parsed = parser.parse(schema, endpoint, sequenceName, withFormat, !isJson)
+        val parsed = LapisRequestParser.parse(schema, endpoint, sequenceName, withFormat, !isJson)
         val tParsed = System.nanoTime()
 
         val dataVersion = index.dataVersion.toString()

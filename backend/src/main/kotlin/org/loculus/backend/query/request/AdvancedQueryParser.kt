@@ -15,8 +15,6 @@ import org.loculus.backend.query.filter.StringEquals
 import org.loculus.backend.query.schema.FieldType
 import org.loculus.backend.query.schema.MetadataField
 import org.loculus.backend.query.schema.QuerySchema
-import java.time.LocalDate
-import java.time.format.DateTimeParseException
 
 /**
  * Parser for the LAPIS `advancedQuery` language, reproducing the ANTLR grammar AdvancedQuery.g4 of LAPIS v0.8.8
@@ -694,20 +692,10 @@ internal class AqConverter(private val schema: QuerySchema) {
         }
     }
 
-    private fun lineage(field: MetadataField, value: String): Filter = when {
-        value.isBlank() -> badRequest(
-            "Invalid lineage: $value is NULL - to search for NULL values use `IsNull(${field.name})`?",
-        )
-
-        value.endsWith(".*") -> FilterFactory.lineage(schema, field, value.substringBeforeLast(".*"), true)
-
-        value.endsWith("*") -> FilterFactory.lineage(schema, field, value.substringBeforeLast("*"), true)
-
-        value.endsWith('.') -> badRequest(
-            "Invalid lineage: $value must not end with a dot. Did you mean '$value*'?",
-        )
-
-        else -> FilterFactory.lineage(schema, field, value, false)
+    private fun lineage(field: MetadataField, value: String): Filter = if (value.isBlank()) {
+        badRequest("Invalid lineage: $value is NULL - to search for NULL values use `IsNull(${field.name})`?")
+    } else {
+        FilterFactory.lineagePattern(schema, field, value, "lineage")
     }
 
     private fun range(name: String, value: String, operator: String): Filter {
@@ -752,11 +740,7 @@ internal class AqConverter(private val schema: QuerySchema) {
     private fun parseBoolean(value: String): Boolean = value.lowercase().toBooleanStrictOrNull()
         ?: badRequest("'$value' is not a valid boolean")
 
-    private fun parseDate(value: String): Int = try {
-        LocalDate.parse(value).toEpochDay().toInt()
-    } catch (e: DateTimeParseException) {
-        badRequest("'$value' is not a valid date: ${e.message}")
-    }
+    private fun parseDate(value: String): Int = FilterFactory.date(value, "")
 
     private fun parseFloat(value: String): Double = try {
         value.toDouble()

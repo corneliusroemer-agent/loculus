@@ -68,7 +68,7 @@ class ProjectionReaderPostgresTest {
             }
             val reader = ProjectionReader(schema, ZstdDictionaryCache { id -> dictionary.also { check(id == 7) } })
             val rows = mutableListOf<IndexRow>()
-            reader.streamAll(c) { rows.add(it) }
+            reader.streamRange(c, 0, Int.MAX_VALUE) { rows.add(it) }
             assertThat(rows.map { it.id }, contains(1, 2, 3, 4))
             for (row in rows.subList(2, 4)) {
                 assertThat(row.values.toList(), contains<Any?>("D.1", "Ä", null, 8L, null, null, null))

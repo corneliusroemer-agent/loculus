@@ -114,7 +114,6 @@ class LapisHttpTest {
         LapisQueryController::class,
         LapisExceptionHandler::class,
         org.loculus.backend.controller.ExceptionHandler::class,
-        DefaultQueryRequestParser::class,
         RequestIdContext::class,
         RequestIdFilter::class,
     )

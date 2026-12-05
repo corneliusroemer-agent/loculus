@@ -155,7 +155,7 @@ class CacheReplayBenchmark(
             override fun get(organism: String): OrganismIndex = index
         }
         return MockMvcBuilders.standaloneSetup(
-            LapisQueryController(schemas, provider, DefaultQueryRequestParser(), store, cache),
+            LapisQueryController(schemas, provider, store, cache),
         )
             .setControllerAdvice(LapisExceptionHandler(schemas))
             .build()

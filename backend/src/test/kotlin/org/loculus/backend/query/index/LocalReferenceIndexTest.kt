@@ -180,10 +180,7 @@ class LocalReferenceIndexTest {
                 null
             }
             (variants + plain).forEach { it.rowLoader = rowLoader }
-            val fallbacks = InMemoryOrganismIndex.complementRowFallbacks.get()
             for (variant in variants) checkWith(variant, plain, oracle)
-            // with current rows, small complements are always counted from their rows (gap runs included)
-            assertThat("complement fallbacks", InMemoryOrganismIndex.complementRowFallbacks.get(), equalTo(fallbacks))
         }
         (variants + plain).forEach { it.rowLoader = null }
     }
@@ -324,4 +321,30 @@ class LocalReferenceIndexTest {
         hotPositions = schema.allSequences().associate { it.index to hot(built, it) }
         check(listOf(loaded), plain, rows)
     }
+}
+
+/**
+ * Entries a re-pick of the implicit symbols would stop storing: per position, how far the most common stored
+ * valid symbol exceeds the implicit one (0 right after a full load; grows as updates shift the majority).
+ */
+private fun SequenceIndex.localReferenceExcess(): Long {
+    val missingCounts = missingCountsAll()
+    val gapCounts = if (gapRuns) gaps.countsAll() else null
+    val presentCount = present.cardinality.toLong()
+    val size = alphabet.size
+    val valid = alphabet.validMutationMask
+    var excess = 0L
+    for (p in 1..length) {
+        val gapCount = gapCounts?.get(p) ?: 0
+        if ((mutations[p] == null && gapCount == 0) || reference(p) == alphabet.missingIndex) continue
+        var stored = gapCount.toLong()
+        var best = gapCount
+        for (s in 0 until size) {
+            val c = mutationCounts[p * size + s]
+            stored += c
+            if (valid and (1 shl s) != 0 && c > best) best = c
+        }
+        excess += maxOf(0L, best - (presentCount - missingCounts[p] - stored))
+    }
+    return excess
 }
