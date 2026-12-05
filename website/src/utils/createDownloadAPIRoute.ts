@@ -2,7 +2,7 @@ import type { APIRoute } from 'astro';
 import { err, ok, type Result } from 'neverthrow';
 
 import { parseAccessionVersionFromString } from './extractAccessionVersion';
-import { getConfiguredOrganisms } from '../config';
+import { findOrganismOfAccession } from './findOrganismOfAccession';
 import { LapisClient } from '../services/lapisClient';
 import { type ProblemDetail } from '../types/backend';
 
@@ -130,33 +130,24 @@ const getSequenceData = async (
     undefinedVersionRedirectUrl: RedirectRoute,
     getter: DataDownloader,
 ): Promise<Result<Data | Redirect, string>> => {
-    // We don't know which organism the accessionVersion belongs to,
-    // so we just try all of them until we get a success.
-    const organisms = getConfiguredOrganisms();
-    const promises = organisms.map(({ key }) =>
-        getSequenceDataWithOrganism(accessionVersion, key, fileSuffix, undefinedVersionRedirectUrl, getter).then(
-            (result) => {
-                if (result.isOk()) {
-                    if (result.value.type === ResultType.REDIRECT) {
-                        return ok(result.value);
-                    } else {
-                        if (result.value.data.trim().split('\n').length > 1) {
-                            return ok(result.value);
-                        } else {
-                            return Promise.reject(new Error('Result is empty - expected data.'));
-                        }
-                    }
-                } else {
-                    return Promise.reject(new Error(result.error.detail));
-                }
-            },
-        ),
-    );
-
-    try {
-        const firstSuccess = await Promise.any(promises);
-        return firstSuccess;
-    } catch (_) {
+    const { accession } = parseAccessionVersionFromString(accessionVersion);
+    const organism = await findOrganismOfAccession(accession);
+    if (organism === undefined) {
         return err('Could not find accessionVersion in any organism.');
     }
+
+    const result = await getSequenceDataWithOrganism(
+        accessionVersion,
+        organism,
+        fileSuffix,
+        undefinedVersionRedirectUrl,
+        getter,
+    );
+    if (result.isErr()) {
+        return err(result.error.detail);
+    }
+    if (result.value.type === ResultType.DATA && result.value.data.trim().split('\n').length <= 1) {
+        return err('Result is empty - expected data.');
+    }
+    return ok(result.value);
 };
