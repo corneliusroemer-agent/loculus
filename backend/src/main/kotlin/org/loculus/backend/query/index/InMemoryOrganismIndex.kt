@@ -1227,18 +1227,7 @@ class InMemoryOrganismIndex(override val schema: QuerySchema, initialCapacity: I
 
     override fun mutations(ids: RoaringBitmap, type: SequenceType, minProportion: Double): List<MutationRow> {
         smallSetRows(ids)?.let { return SmallSetCounts.mutations(schema, it, type, minProportion) }
-        return bitmapMutations(ids, type, minProportion, complementRows(ids))
-    }
-
-    /** rows of alive \ ids from [rowLoader] if that complement is small (read outside the lock) */
-    private fun complementRows(ids: RoaringBitmap): List<IndexRow>? {
-        val loader = rowLoader ?: return null
-        val complement = lock.read {
-            if (alive.cardinality - RoaringBitmap.andCardinality(ids, alive) > COMPLEMENT_ROWS_LIMIT) return null
-            RoaringBitmap.andNot(alive, ids)
-        }
-        if (complement.isEmpty) return null
-        return loader(complement.toArray().asList())
+        return bitmapMutations(ids, type, minProportion)
     }
 
     /** rows of [ids] from [rowLoader] if the set is small enough to count directly (read outside the lock) */
@@ -1261,171 +1250,73 @@ class InMemoryOrganismIndex(override val schema: QuerySchema, initialCapacity: I
         val gaps: IntArray?,
         /** present \ ids when counting as "all minus complement" (cardinalities = counts over all present) */
         val complement: RoaringBitmap?,
-        /** counts of the complement per (position * alphabet size + symbol), from its rows */
-        val complementCounts: LongIntMap?,
     )
 
-    private fun bitmapMutations(
-        ids: RoaringBitmap,
-        type: SequenceType,
-        minProportion: Double,
-        complementRows: List<IndexRow>? = null,
-    ): List<MutationRow> = lock.read {
-        val seqs = if (type == SequenceType.NUCLEOTIDE) schema.nucleotideSequences else schema.genes
-        fun prepare(index: Int): MutationInput? {
-            val seq = sequence(index)
-            val filtered = forIntersections(RoaringBitmap.and(ids, seq.present))
-            val n = filtered.cardinality
-            if (n == 0) return null
-            val complementSize = seq.present.cardinality - n
-            val gapRuns = seq.gapRuns
-            if (complementSize == 0) {
-                val gaps = if (gapRuns) seq.gaps.countsAll() else null
-                return MutationInput(seq, filtered, n, seq.mutationCounts, seq.missingCountsAll(), gaps, null, null)
-            }
-            if (complementRows != null) {
-                val fromRows = complementFromRows(seq, filtered, complementRows)
-                if (fromRows == null) complementRowFallbacks.incrementAndGet()
-                fromRows?.let { (codeCounts, complementMissing, complementGaps) ->
-                    val all = seq.missingCountsAll()
-                    val missing = IntArray(all.size) { all[it] - complementMissing[it] }
-                    val gaps = if (gapRuns) {
-                        val allGaps = seq.gaps.countsAll()
-                        IntArray(allGaps.size) { allGaps[it] - complementGaps[it] }
-                    } else {
-                        null
+    private fun bitmapMutations(ids: RoaringBitmap, type: SequenceType, minProportion: Double): List<MutationRow> =
+        lock.read {
+            val seqs = if (type == SequenceType.NUCLEOTIDE) schema.nucleotideSequences else schema.genes
+            fun prepare(index: Int): MutationInput? {
+                val seq = sequence(index)
+                val filtered = forIntersections(RoaringBitmap.and(ids, seq.present))
+                val n = filtered.cardinality
+                if (n == 0) return null
+                val complementSize = seq.present.cardinality - n
+                val gapRuns = seq.gapRuns
+                if (complementSize == 0) {
+                    val gaps = if (gapRuns) seq.gaps.countsAll() else null
+                    return MutationInput(seq, filtered, n, seq.mutationCounts, seq.missingCountsAll(), gaps, null)
+                }
+                if (complementSize <= n * COMPLEMENT_FRACTION) {
+                    // almost all entries (e.g. "latest versions" with a few revisions/revocations): counts over all
+                    // present entries minus the counts over the (small) complement
+                    val complement = forIntersections(RoaringBitmap.andNot(seq.present, filtered))
+                    fun allMinusComplement(runs: RunIndex): IntArray {
+                        val all = runs.countsAll()
+                        val ofComplement = runs.countsOver(complement)
+                        return IntArray(all.size) { all[it] - ofComplement[it] }
                     }
-                    return MutationInput(seq, filtered, n, seq.mutationCounts, missing, gaps, null, codeCounts)
+                    val missing = allMinusComplement(seq.missing)
+                    val gaps = if (gapRuns) allMinusComplement(seq.gaps) else null
+                    return MutationInput(seq, filtered, n, seq.mutationCounts, missing, gaps, complement)
                 }
+                val gaps = if (gapRuns) seq.gaps.countsOver(filtered) else null
+                return MutationInput(seq, filtered, n, null, seq.missingCountsOver(filtered), gaps, null)
             }
-            if (complementSize <= n * COMPLEMENT_FRACTION) {
-                // almost all entries (e.g. "latest versions" with a few revisions/revocations): counts over all
-                // present entries minus the counts over the (small) complement
-                val complement = forIntersections(RoaringBitmap.andNot(seq.present, filtered))
-                fun allMinusComplement(runs: RunIndex): IntArray {
-                    val all = runs.countsAll()
-                    val ofComplement = runs.countsOver(complement)
-                    return IntArray(all.size) { all[it] - ofComplement[it] }
-                }
-                val missing = allMinusComplement(seq.missing)
-                val gaps = if (gapRuns) allMinusComplement(seq.gaps) else null
-                return MutationInput(seq, filtered, n, seq.mutationCounts, missing, gaps, complement, null)
+            val parallel = parallelMutations
+            val inputs: List<MutationInput?> = if (parallel && seqs.size > 1) {
+                parallelPool.submit<List<MutationInput?>> {
+                    seqs.parallelStream().map { prepare(it.index) }.toList()
+                }.get()
+            } else {
+                seqs.map { prepare(it.index) }
             }
-            val gaps = if (gapRuns) seq.gaps.countsOver(filtered) else null
-            return MutationInput(seq, filtered, n, null, seq.missingCountsOver(filtered), gaps, null, null)
-        }
-        val parallel = parallelMutations
-        val inputs: List<MutationInput?> = if (parallel && seqs.size > 1) {
-            parallelPool.submit<List<MutationInput?>> {
-                seqs.parallelStream().map { prepare(it.index) }.toList()
-            }.get()
-        } else {
-            seqs.map { prepare(it.index) }
-        }
-        // all (sequence, block) tasks of all sequences in one parallel pass, results in (sequence, block) order
-        val tasks = ArrayList<Pair<MutationInput, Int>>()
-        inputs.filterNotNull().forEach { input ->
-            for (k in 0..(input.seq.length shr SequenceIndex.BLOCK_SHIFT)) tasks.add(input to k)
-        }
-        val compute = { task: Pair<MutationInput, Int> ->
-            val input = task.first
-            mutationsInBlock(
-                input.seq,
-                task.second,
-                input.filtered,
-                input.n,
-                input.cardinalities,
-                input.complement,
-                input.complementCounts,
-                input.missing,
-                input.gaps,
-                minProportion,
-            )
-        }
-        val allFull = inputs.all { it == null || (it.cardinalities != null && it.complement == null) }
-        val perTask: List<List<MutationRow>> = if (!parallel || allFull) {
-            tasks.map(compute)
-        } else {
-            parallelPool.submit<List<List<MutationRow>>> { tasks.parallelStream().map(compute).toList() }.get()
-        }
-        perTask.flatten()
-    }
-
-    /**
-     * Code counts (position * alphabet size + symbol), per-position missing counts and per-position counts of
-     * gaps stored as runs of the complement present \ [filtered], from the complement's projection [rows]; null
-     * if the rows do not match the index (an entry changed after the index was updated), in which case the
-     * bitmaps are used ([complementRowFallbacks]).
-     */
-    private fun complementFromRows(
-        seq: SequenceIndex,
-        filtered: RoaringBitmap,
-        rows: List<IndexRow>,
-    ): Triple<LongIntMap, IntArray, IntArray>? {
-        val seqIndex = seq.schema.index
-        val size = seq.alphabet.size
-        val complementSize = seq.present.cardinality - filtered.cardinality
-        val counts = LongIntMap()
-        val diff = IntArray(seq.length + 2)
-        val gapDiff = IntArray(seq.length + 2)
-        var matched = 0
-        for (row in rows) {
-            val rowPresent = seqIndex in row.presentSequences
-            if (rowPresent != seq.present.contains(row.id)) return null
-            if (!rowPresent || filtered.contains(row.id)) continue
-            matched++
-            val codes = row.mutations.filter { MutationCode.seqIndex(it) == seqIndex }.distinct()
-            for (code in codes) {
-                val position = MutationCode.position(code)
-                val symbol = MutationCode.symbolIndex(code)
-                if (position < 1 || position > seq.length || symbol >= size) continue
-                // the implicit symbol is not stored (see SequenceIndex.localReference)
-                if (symbol == seq.implicitSymbol(position)) continue
-                if (symbol == seq.gapSymbol && seq.gapAsRun(position)) continue
-                if (seq.mutations[position]?.get(symbol)?.contains(row.id) != true) return null
-                counts.increment((position * size + symbol).toLong())
+            // all (sequence, block) tasks of all sequences in one parallel pass, results in (sequence, block) order
+            val tasks = ArrayList<Pair<MutationInput, Int>>()
+            inputs.filterNotNull().forEach { input ->
+                for (k in 0..(input.seq.length shr SequenceIndex.BLOCK_SHIFT)) tasks.add(input to k)
             }
-            val gapRuns = seq.gapRunsOf(codes.toIntArray())
-            for (r in 0 until gapRuns.size / 2) {
-                gapDiff[gapRuns[2 * r]]++
-                gapDiff[gapRuns[2 * r + 1]]--
+            val compute = { task: Pair<MutationInput, Int> ->
+                val input = task.first
+                mutationsInBlock(
+                    input.seq,
+                    task.second,
+                    input.filtered,
+                    input.n,
+                    input.cardinalities,
+                    input.complement,
+                    input.missing,
+                    input.gaps,
+                    minProportion,
+                )
             }
-            val runs = ArrayList<Int>()
-            forEachRun(row.missing) { s, start, end ->
-                val from = maxOf(1, start)
-                val until = minOf(seq.length + 1, end)
-                if (s === seq && from < until) {
-                    diff[from]++
-                    diff[until]--
-                    runs.addAll(listOf(start, end))
-                }
+            val allFull = inputs.all { it == null || (it.cardinalities != null && it.complement == null) }
+            val perTask: List<List<MutationRow>> = if (!parallel || allFull) {
+                tasks.map(compute)
+            } else {
+                parallelPool.submit<List<List<MutationRow>>> { tasks.parallelStream().map(compute).toList() }.get()
             }
-            if (seq.hasLocalReference) {
-                // the reference is stored where it is not the implicit symbol: present, not missing, no code
-                val coded = codes.map { MutationCode.position(it) }.toIntArray().also { it.sort() }
-                var run = 0
-                for (position in seq.localReferencePositions) {
-                    while (run < runs.size / 2 && runs[2 * run + 1] <= position) run++
-                    if (run < runs.size / 2 && runs[2 * run] <= position) continue
-                    if (java.util.Arrays.binarySearch(coded, position) >= 0) continue
-                    val ref = seq.reference(position)
-                    if (seq.mutations[position]?.get(ref)?.contains(row.id) != true) return null
-                    counts.increment((position * size + ref).toLong())
-                }
-            }
+            perTask.flatten()
         }
-        if (matched != complementSize) return null
-        fun cumulative(d: IntArray): IntArray {
-            val out = IntArray(seq.length + 1)
-            var running = 0
-            for (p in 1..seq.length) {
-                running += d[p]
-                out[p] = running
-            }
-            return out
-        }
-        return Triple(counts, cumulative(diff), cumulative(gapDiff))
-    }
 
     private fun threshold(coverage: Long, minProportion: Double): Long =
         if (minProportion == 0.0) 0 else ceil(coverage.toDouble() * minProportion).toLong() - 1
@@ -1444,7 +1335,6 @@ class InMemoryOrganismIndex(override val schema: QuerySchema, initialCapacity: I
         n: Int,
         cardinalities: IntArray?,
         complement: RoaringBitmap?,
-        complementCounts: LongIntMap?,
         missing: IntArray,
         gaps: IntArray?,
         minProportion: Double,
@@ -1452,7 +1342,6 @@ class InMemoryOrganismIndex(override val schema: QuerySchema, initialCapacity: I
         // count over all present entries, minus the complement's if counting "all minus complement"
         fun countAll(index: Int, bm: RoaringBitmap): Long {
             val all = cardinalities!![index].toLong()
-            if (complementCounts != null) return all - maxOf(0, complementCounts.get(index.toLong()))
             return if (complement == null || all == 0L) all else all - RoaringBitmap.andCardinality(complement, bm)
         }
         val allCounts = seq.mutationCounts
@@ -1633,12 +1522,6 @@ class InMemoryOrganismIndex(override val schema: QuerySchema, initialCapacity: I
         /** Loculus's accession field; with the primary key (accessionVersion) it is looked up by value */
         const val ACCESSION_FIELD = "accession"
 
-        /**
-         * complements whose rows did not match the index, so that their counts came from bitmaps instead (for
-         * tests: the fast path must be taken whenever the rows are current)
-         */
-        internal val complementRowFallbacks = java.util.concurrent.atomic.AtomicLong()
-
         /** [select] walks a sort permutation where one matches (switchable for tests and benchmarks) */
         @Volatile internal var usePermutations = true
 
@@ -1675,9 +1558,6 @@ class InMemoryOrganismIndex(override val schema: QuerySchema, initialCapacity: I
          * 1-3 ms (60k-1M entries), so rows only pay off for very small sets such as a single sequence's page.
          */
         const val SMALL_SET_LIMIT = 20
-
-        /** a complement (alive \ ids) of at most this many ids is counted from its rows (see [complementRows]) */
-        const val COMPLEMENT_ROWS_LIMIT = 100
 
         /** mutations / insertions over ids covering all but at most this fraction are counted as all - complement */
         private const val COMPLEMENT_FRACTION = 0.2
@@ -1751,5 +1631,3 @@ internal inline fun mergeSort(a: IntArray, crossinline compare: (Int, Int) -> In
     }
     if (src !== a) System.arraycopy(src, 0, a, 0, n)
 }
-
-private fun LongIntMap.increment(key: Long) = put(key, getOrPut(key, 0) + 1)

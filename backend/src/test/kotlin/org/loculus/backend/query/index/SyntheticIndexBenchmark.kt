@@ -152,15 +152,10 @@ class SyntheticIndexBenchmark {
             measure("select $label, sort") { index.select(ids, order, null, 0, 100) }
             InMemoryOrganismIndex.usePermutations = true
         }
-        // all entries but a few: counted from the complement's rows (rowLoader) or as all minus the complement's bitmaps
+        // all entries but a few: counted as all minus the complement's bitmaps
         for (excluded in listOf(10, 100)) {
             val most = all.clone().also { b -> all.toArray().take(excluded).forEach { b.remove(it) } }
             for (proportion in listOf(0.05, 0.0)) {
-                index.rowLoader = { ids -> ids.map { rows[it] } }
-                measure("nucleotide mutations, all but $excluded, $proportion, complement from rows") {
-                    index.mutations(most, SequenceType.NUCLEOTIDE, proportion)
-                }
-                index.rowLoader = null
                 measure("nucleotide mutations, all but $excluded, $proportion, complement from bitmaps") {
                     index.mutations(most, SequenceType.NUCLEOTIDE, proportion)
                 }

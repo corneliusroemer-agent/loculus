@@ -180,10 +180,7 @@ class LocalReferenceIndexTest {
                 null
             }
             (variants + plain).forEach { it.rowLoader = rowLoader }
-            val fallbacks = InMemoryOrganismIndex.complementRowFallbacks.get()
             for (variant in variants) checkWith(variant, plain, oracle)
-            // with current rows, small complements are always counted from their rows (gap runs included)
-            assertThat("complement fallbacks", InMemoryOrganismIndex.complementRowFallbacks.get(), equalTo(fallbacks))
         }
         (variants + plain).forEach { it.rowLoader = null }
     }
