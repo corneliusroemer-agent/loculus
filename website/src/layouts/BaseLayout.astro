@@ -5,12 +5,16 @@ import '../styles/custom-colors.css';
 import Navigation from '../components/Navigation/Navigation.astro';
 import OrganismSubmenu from '../components/Navigation/OrganismSubmenu.astro';
 import { cleanOrganism } from '../components/Navigation/cleanOrganism';
+import { PendingApprovalBanner } from '../components/PendingApprovalBanner/PendingApprovalBanner';
 import AppToastContainer from '../components/common/AppToastContainer';
 import { Banner } from '../components/common/Banner';
-import { getWebsiteConfig } from '../config';
+import { getRuntimeConfig, getWebsiteConfig } from '../config';
+import { SubmissionRouteUtils } from '../routes/SubmissionRoute';
 import { navigationItems } from '../routes/navigationItems';
 import { createBackendClient } from '../services/backendClientFactory';
 import { getRemoteBannerMessage } from '../services/bannerMessageService';
+import { getAccessToken } from '../utils/getAccessToken';
+import { isSuperUser } from '../utils/isSuperUser';
 
 const websiteConfig = getWebsiteConfig();
 const {
@@ -45,6 +49,20 @@ const currentOrganism = currentOrganismObject?.key;
 const currentPath = Astro.url.pathname;
 
 const backendIsInDebugMode = await createBackendClient().isInDebugMode();
+
+const session = Astro.locals.session;
+const accessToken = getAccessToken(session);
+const username = session?.user?.username;
+const isOnReviewPage = SubmissionRouteUtils.parseToRoute(currentPath, '')?.name === 'review';
+const showPendingApprovalBanner =
+    !readOnlyMode &&
+    session?.isLoggedIn === true &&
+    accessToken !== undefined &&
+    username !== undefined &&
+    currentOrganismObject !== undefined &&
+    !isOnReviewPage &&
+    // For superusers /user/groups returns every group, not their memberships.
+    !isSuperUser(accessToken);
 
 const lastTimeBannerWasClosed = Astro.cookies.get('lastTimeBannerWasClosed')?.value;
 ---
@@ -105,6 +123,16 @@ const lastTimeBannerWasClosed = Astro.cookies.get('lastTimeBannerWasClosed')?.va
                     currentPath={currentPath}
                 />
             </header>
+            {showPendingApprovalBanner && (
+                <PendingApprovalBanner
+                    organism={currentOrganismObject!.key}
+                    organismDisplayName={currentOrganismObject!.displayName}
+                    backendUrl={getRuntimeConfig().public.backendUrl}
+                    accessToken={accessToken!}
+                    username={username!}
+                    client:idle
+                />
+            )}
             <slot name='banner' />
 
             <div
@@ -140,3 +168,13 @@ const lastTimeBannerWasClosed = Astro.cookies.get('lastTimeBannerWasClosed')?.va
         </div>
     </body>
 </html>
+
+<script>
+    import { clearPendingApprovalsCache } from '../components/PendingApprovalBanner/pendingApprovals';
+    import { SubmissionRouteUtils } from '../routes/SubmissionRoute';
+
+    // Approvals and deletions happen on the review page, so the banner's cached counts are stale after it.
+    if (SubmissionRouteUtils.parseToRoute(window.location.pathname, '')?.name === 'review') {
+        clearPendingApprovalsCache(window.sessionStorage);
+    }
+</script>

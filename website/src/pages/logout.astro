@@ -20,6 +20,10 @@ Astro.cookies.delete(REFRESH_TOKEN_COOKIE, { path: '/' });
 </BaseLayout>
 
 <script>
+    import { forgetPendingApprovals } from '../components/PendingApprovalBanner/pendingApprovals';
+
+    forgetPendingApprovals(window.sessionStorage);
+
     const countdown = document.getElementById('logout-countdown');
     if (countdown !== null) {
         countdown.hidden = false;
