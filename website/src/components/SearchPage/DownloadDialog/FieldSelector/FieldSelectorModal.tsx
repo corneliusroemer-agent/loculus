@@ -57,6 +57,7 @@ export const FieldSelectorModal: FC<FieldSelectorProps> = ({
             false,
         ),
         isChecked: downloadFieldVisibilities.get(field.name)?.isChecked ?? false,
+        isDefault: field.includeInDownloadsByDefault === true || field.name === ACCESSION_VERSION_FIELD,
     }));
 
     return (

@@ -94,7 +94,7 @@ describe('FieldSelectorModal', () => {
 
             // Check fields are rendered (including previously hidden fields)
             for (const field of normalFields) {
-                expect(screen.getByText(field.displayName!)).toBeInTheDocument();
+                expect(screen.getByLabelText(field.displayName!)).toBeInTheDocument();
             }
             expect(screen.getByText(accessionVersionField.renderedDisplayName)).toBeInTheDocument();
         });
@@ -126,7 +126,7 @@ describe('FieldSelectorModal', () => {
         it('selects all fields when "Select all" is clicked', async () => {
             const { rerender, getCurrentSelectedFields } = renderFieldSelectorModal();
 
-            fireEvent.click(screen.getByText('Select all'));
+            fireEvent.click(screen.getByRole('button', { name: 'Select all' }));
 
             rerender();
 
@@ -146,7 +146,7 @@ describe('FieldSelectorModal', () => {
         it('unselects all except accession version when "Select none" is clicked', () => {
             const { rerender, getCurrentSelectedFields } = renderFieldSelectorModal();
 
-            fireEvent.click(screen.getByText('Select none'));
+            fireEvent.click(screen.getByRole('button', { name: 'Select none' }));
 
             rerender();
 

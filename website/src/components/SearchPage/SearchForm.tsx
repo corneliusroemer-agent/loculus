@@ -180,6 +180,7 @@ export const SearchForm = ({
                 referenceSelection?.referenceIdentifierField,
             ),
             isChecked: searchVisibilities.get(filter.name)?.isChecked ?? false,
+            isDefault: filter.initiallyVisible === true,
             order: filter.order,
         }));
 
