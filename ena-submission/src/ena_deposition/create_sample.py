@@ -47,6 +47,14 @@ from .submission_types import (
 
 logger = logging.getLogger(__name__)
 
+# An ontology ID at the end of each term of a ",", ";" separated list
+ONTOLOGY_ID_SUFFIX = re.compile(r"\s*\[[A-Za-z][A-Za-z0-9_]*:[A-Za-z0-9_.-]+\](?=\s*(?:[,;]|$))")
+
+
+def strip_ontology_id(value: str) -> str:
+    """Turn "Cough [HP:0012735], Fever [HP:0001945]" into "Cough, Fever"."""
+    return ONTOLOGY_ID_SUFFIX.sub("", value).strip()
+
 
 def get_sample_attributes(
     metadata_mapping: dict[str, MetadataMapping], sample_metadata: dict[str, str]
@@ -56,7 +64,12 @@ def get_sample_attributes(
     result: list[SampleAttribute] = []
 
     for field_name, mapping in metadata_mapping.items():
-        loculus_metadata_field_values = map(sample_metadata.get, mapping.loculus_fields)
+        loculus_metadata_field_values = list(map(sample_metadata.get, mapping.loculus_fields))
+        if mapping.strip_ontology_ids:
+            loculus_metadata_field_values = [
+                None if value is None else strip_ontology_id(str(value))
+                for value in loculus_metadata_field_values
+            ]
 
         # Fields with function are processed differently
         if mapping.function:
@@ -72,7 +85,10 @@ def get_sample_attributes(
                             "Will not be added to sample attributes."
                         )
                         continue
-                    if all(
+                    if not all(loculus_metadata_field_values):
+                        # No information is not the same as "false"
+                        value = ""
+                    elif all(
                         value is not None and re.match(pattern, value, re.IGNORECASE)
                         for pattern, value in zip(args, loculus_metadata_field_values, strict=True)
                     ):

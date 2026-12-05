@@ -34,6 +34,7 @@
                         <SAMPLE_ATTRIBUTE>
                                 <TAG>host age</TAG>
                                 <VALUE>50</VALUE>
+                                <UNITS>years</UNITS>
                         </SAMPLE_ATTRIBUTE>
                         <SAMPLE_ATTRIBUTE>
                                 <TAG>host health state</TAG>
@@ -52,10 +53,6 @@
                                 <VALUE>National Institute of Health, Department of Virology</VALUE>
                         </SAMPLE_ATTRIBUTE>
                         <SAMPLE_ATTRIBUTE>
-                                <TAG>authors</TAG>
-                                <VALUE>Umair, Muhammad; Haider, Syed-Ashfaq; Jamal, Z.; Ammar, M.; Hakim, R.; Ali, Q.; Salman, M.</VALUE>
-                        </SAMPLE_ATTRIBUTE>
-                        <SAMPLE_ATTRIBUTE>
                                 <TAG>collector name</TAG>
                                 <VALUE>not provided</VALUE>
                         </SAMPLE_ATTRIBUTE>
@@ -70,6 +67,14 @@
                         <SAMPLE_ATTRIBUTE>
                                 <TAG>host common name</TAG>
                                 <VALUE>not provided</VALUE>
+                        </SAMPLE_ATTRIBUTE>
+                        <SAMPLE_ATTRIBUTE>
+                                <TAG>host taxonomy ID</TAG>
+                                <VALUE>9606</VALUE>
+                        </SAMPLE_ATTRIBUTE>
+                        <SAMPLE_ATTRIBUTE>
+                                <TAG>authors</TAG>
+                                <VALUE>Umair, Muhammad; Haider, Syed-Ashfaq; Jamal, Z.; Ammar, M.; Hakim, R.; Ali, Q.; Salman, M.</VALUE>
                         </SAMPLE_ATTRIBUTE>
                         <SAMPLE_ATTRIBUTE>
                                 <TAG>GISAID accession</TAG>
