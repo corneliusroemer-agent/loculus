@@ -1,8 +1,8 @@
 import { type FC, useState } from 'react';
 import { toast } from 'react-toastify';
 
+import { seqSetToTsv } from './seqSetToTsv';
 import type { SeqSet, SeqSetRecord } from '../../types/seqSetCitation';
-import { serializeSeqSetRecords } from '../../utils/parseAccessionInput';
 import { Button } from '../common/Button';
 
 type ExportSeqSetProps = {
@@ -40,14 +40,7 @@ export const ExportSeqSet: FC<ExportSeqSetProps> = ({ seqSet, getSeqSetRecords, 
     };
 
     const downloadTSVSeqSet = (seqSetRecords: SeqSetRecord[]) => {
-        const headers = [...Object.keys(seqSet), 'focalAccessions', 'backgroundAccessions'];
-        const seqSetString = Object.values(seqSet).join('\t');
-        const focalAccessionsString = serializeSeqSetRecords(seqSetRecords, true);
-        const backgroundAccessionsString = serializeSeqSetRecords(seqSetRecords, false);
-        const tsv = [
-            headers.join('\t'),
-            seqSetString + '\t' + focalAccessionsString + '\t' + backgroundAccessionsString,
-        ].join('\r\n');
+        const tsv = seqSetToTsv(seqSet, seqSetRecords);
         const dataStr = 'data:text/tsv;charset=utf-8,' + encodeURIComponent(tsv);
         const hiddenLink = document.createElement('a');
         hiddenLink.href = dataStr;
