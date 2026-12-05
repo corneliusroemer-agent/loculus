@@ -36,11 +36,14 @@ class MetadataMapping(BaseModel):
     # - (optional) args: list of regexes that match against values
     # - (optional) units: units added to sample attribute
     # - (optional) default: default value if field not in input data
+    # - (optional) strip_ontology_ids: drop a trailing " [ONTOLOGY:ID]" from each input value,
+    #   e.g. "Male [NCIT:C46109]" -> "Male", for fields where ENA/NCBI expect plain terms
     loculus_fields: list[str]
     default: str | None = None
     function: str | None = None
     args: list[str] | None = None
     units: str | None = None
+    strip_ontology_ids: bool = False
 
 
 class ManifestFieldDetails(BaseModel):
