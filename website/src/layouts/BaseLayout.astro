@@ -11,6 +11,7 @@ import { getWebsiteConfig } from '../config';
 import { navigationItems } from '../routes/navigationItems';
 import { createBackendClient } from '../services/backendClientFactory';
 import { getRemoteBannerMessage } from '../services/bannerMessageService';
+import { USAGE_EVENTS_META_NAME } from '../usage/trackUsage';
 
 const websiteConfig = getWebsiteConfig();
 const {
@@ -20,6 +21,7 @@ const {
     additionalHeadHTML,
     gitHubMainUrl,
     readOnlyMode,
+    enableUsageEvents,
 } = websiteConfig;
 const remoteBannerMessage = await getRemoteBannerMessage();
 const readOnlyBannerMessage = readOnlyMode
@@ -56,6 +58,7 @@ const lastTimeBannerWasClosed = Astro.cookies.get('lastTimeBannerWasClosed')?.va
         <link rel='preload' as='image' href='/favicon.svg' />
         <meta name='viewport' content='width=device-width' />
         <meta name='generator' content={Astro.generator} />
+        {enableUsageEvents && <meta name={USAGE_EVENTS_META_NAME} content='on' />}
         <meta property='og:url' content={Astro.url} />
         <meta property='og:title' content={websiteName + ' | ' + title} />
         <meta property='twitter:url' content={Astro.url} />
@@ -138,5 +141,9 @@ const lastTimeBannerWasClosed = Astro.cookies.get('lastTimeBannerWasClosed')?.va
                 </div>
             </footer>
         </div>
+        <script>
+            import { trackUsage } from '../usage/trackUsage';
+            trackUsage({ event: 'pageview' });
+        </script>
     </body>
 </html>

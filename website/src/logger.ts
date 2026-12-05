@@ -26,15 +26,19 @@ const getLogger = (): Logger => {
 
 export type InstanceLogger = ReturnType<typeof getInstanceLogger>;
 
+export type LogFields = Record<string, unknown>;
+
 export const getInstanceLogger = (instance: string) => {
+    // Winston uses npm log levels by default. `fields` become top-level keys of the JSON log line.
+    const log = (level: string, message: string, fields?: LogFields) =>
+        getLogger().log(level, message, { ...fields, instance });
     return {
-        // Winston uses npm log levels by default
-        error: (message: string) => getLogger().error(message, { instance }),
-        warn: (message: string) => getLogger().warn(message, { instance }),
-        info: (message: string) => getLogger().info(message, { instance }),
-        http: (message: string) => getLogger().http(message, { instance }),
-        verbose: (message: string) => getLogger().verbose(message, { instance }),
-        debug: (message: string) => getLogger().debug(message, { instance }),
-        silly: (message: string) => getLogger().silly(message, { instance }),
+        error: (message: string, fields?: LogFields) => log('error', message, fields),
+        warn: (message: string, fields?: LogFields) => log('warn', message, fields),
+        info: (message: string, fields?: LogFields) => log('info', message, fields),
+        http: (message: string, fields?: LogFields) => log('http', message, fields),
+        verbose: (message: string, fields?: LogFields) => log('verbose', message, fields),
+        debug: (message: string, fields?: LogFields) => log('debug', message, fields),
+        silly: (message: string, fields?: LogFields) => log('silly', message, fields),
     };
 };
