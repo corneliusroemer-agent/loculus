@@ -47,6 +47,12 @@ object BackendSpringProperty {
     const val ENABLE_SEQSETS = "loculus.enable-seqsets"
     const val SEQSET_CITATIONS_RUN_EVERY_MINUTES = "loculus.seqset-citations.run-every-minutes"
     const val CLEAN_UP_AUX_TABLE_RUN_EVERY_HOURS = "loculus.maintenance.clean-up-aux-table.run-every-hours"
+    const val AWAITING_APPROVAL_REMINDER_ENABLED = "loculus.notifications.awaiting-approval.enabled"
+    const val AWAITING_APPROVAL_REMINDER_RUN_EVERY_SECONDS = "loculus.notifications.awaiting-approval.run-every-seconds"
+    const val AWAITING_APPROVAL_REMINDER_MIN_AGE_HOURS = "loculus.notifications.awaiting-approval.min-age-hours"
+    const val AWAITING_APPROVAL_REMINDER_PERIOD_DAYS = "loculus.notifications.awaiting-approval.period-days"
+    const val NOTIFICATIONS_FROM = "loculus.notifications.from"
+    const val NOTIFICATIONS_REPLY_TO = "loculus.notifications.reply-to"
 
     const val S3_ENABLED = "loculus.s3.enabled"
     const val S3_GC_ENABLED = "loculus.s3.gc-enabled"
@@ -63,6 +69,7 @@ object BackendSpringProperty {
 
 const val DEBUG_MODE_ON_VALUE = "true"
 const val ENABLE_SEQSETS_TRUE_VALUE = "true"
+const val AWAITING_APPROVAL_REMINDER_ENABLED_VALUE = "true"
 
 const val V1_API_VERSION = "v1alpha"
 
