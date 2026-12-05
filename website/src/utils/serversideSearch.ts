@@ -86,6 +86,9 @@ export const performLapisSearchQueries = async (
 
     return {
         data: detailsResult.unwrapOr({ data: [] }).data as TableSequenceData[],
-        totalCount: aggregatedResult.unwrapOr({ data: [{ count: 0 }] }).data[0].count,
+        totalCount: aggregatedResult.match(
+            (result) => result.data[0].count,
+            () => null,
+        ),
     };
 };
