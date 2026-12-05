@@ -202,6 +202,10 @@ const InnerSearchFullUI = ({
                 type: orderDirection,
             },
         ];
+        if (orderByField !== schema.primaryKey) {
+            // LAPIS leaves ties in the sorted field unordered, so rows shuffled between pages without a tiebreaker.
+            OrderByList.push({ field: schema.primaryKey, type: 'ascending' });
+        }
 
         if (!(page >= 1)) return;
 
