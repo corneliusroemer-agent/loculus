@@ -1,6 +1,8 @@
 ---
+import { findByInsdcAccession } from './findByInsdcAccession';
 import { findOrganismAndData } from './findOrganismAndData';
 import { SequenceDetailsTableResultType } from './getSequenceDetailsTableData';
+import InsdcMatches from '../../../components/SequenceDetailsPage/InsdcMatches.astro';
 import { SequenceDataUI } from '../../../components/SequenceDetailsPage/SequenceDataUI.tsx';
 import SequencesBanner from '../../../components/SequenceDetailsPage/SequencesBanner.tsx';
 import SequencesDataTableTitle from '../../../components/SequenceDetailsPage/SequencesDataTableTitle.astro';
@@ -8,6 +10,7 @@ import { isRestrictedUse } from '../../../components/SequenceDetailsPage/isRestr
 import ErrorBox from '../../../components/common/ErrorBox.tsx';
 import { getSchema, getRuntimeConfig, getWebsiteConfig, getReferenceGenomes, seqSetsAreEnabled } from '../../../config';
 import BaseLayout from '../../../layouts/BaseLayout.astro';
+import { routes } from '../../../routes/routes';
 import { SeqSetCitationClient } from '../../../services/seqSetCitationClient';
 import { type Group } from '../../../types/backend';
 import { parseAccessionVersionFromString } from '../../../utils/extractAccessionVersion.ts';
@@ -38,6 +41,15 @@ if (
     sequenceDetailsTableData.value.result.type === SequenceDetailsTableResultType.REDIRECT
 ) {
     return Astro.redirect(sequenceDetailsTableData.value.result.redirectUrl);
+}
+
+const accessionPrefix = getWebsiteConfig().accessionPrefix;
+const insdcResult =
+    sequenceDetailsTableData.isErr() && !accessionVersion.startsWith(accessionPrefix)
+        ? await findByInsdcAccession(accessionVersion)
+        : undefined;
+if (insdcResult?.matches.length === 1) {
+    return Astro.redirect(routes.sequenceEntryDetailsPage(insdcResult.matches[0].accessionVersion));
 }
 
 const sequenceCitations = (await sequenceCitationsPromise)?.unwrapOr(undefined);
@@ -107,8 +119,18 @@ const sequenceFlaggingConfig = getWebsiteConfig().sequenceFlagging;
                 </>
             );
         },
-        () => (
-            <ErrorBox title='Entry not found'>No data found for accession version {accessionVersion}</ErrorBox>
-        ),
+        () =>
+            insdcResult !== undefined && insdcResult.matches.length > 1 ? (
+                <InsdcMatches
+                    insdcAccession={accessionVersion}
+                    matches={insdcResult.matches}
+                    versionIgnored={insdcResult.versionIgnored}
+                />
+            ) : (
+                <ErrorBox title='Entry not found'>
+                    No data found for accession version {accessionVersion}
+                    {insdcResult !== undefined && ', and no entry has it as its INSDC accession'}
+                </ErrorBox>
+            ),
     )}
 </BaseLayout>
