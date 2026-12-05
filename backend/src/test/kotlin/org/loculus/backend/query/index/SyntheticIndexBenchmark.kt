@@ -110,6 +110,13 @@ class SyntheticIndexBenchmark {
             index.aggregate(latestIds, listOf("division", "host", "pangoLineage"))
         }
         measure("aggregate by date.isoWeek, country subset") { index.aggregate(countryIds, listOf("date.isoWeek")) }
+        measure("aggregate by country+date, country subset") { index.aggregate(countryIds, listOf("country", "date")) }
+        measure("aggregate by host+date.isoWeek, country subset") {
+            index.aggregate(countryIds, listOf("host", "date.isoWeek"))
+        }
+        measure("aggregate by division+host+lineage, country subset") {
+            index.aggregate(countryIds, listOf("division", "host", "pangoLineage"))
+        }
         val dateDesc = listOf(OrderByField("date", OrderDirection.DESCENDING))
         measure("select latest by date desc, limit 100 (search table)") {
             index.select(latestIds, dateDesc, null, 0, 100)

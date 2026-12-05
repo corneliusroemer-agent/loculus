@@ -951,10 +951,9 @@ class InMemoryOrganismIndex(override val schema: QuerySchema, initialCapacity: I
         val radix = LongArray(m) { if (sources[it].denseRange > 0) sources[it].denseRange.toLong() else n + 1L }
         var product = 1.0
         radix.forEach { product *= it.toDouble() }
-        // composite key -> group: a direct table for small key spaces, else a hash map
-        val table = if (product <= MAX_DIRECT_GROUP_TABLE) IntArray(product.toInt()) else null
-        val groupIndex = if (table == null && product < 9.0e18) LongIntMap() else null
-        val fallback = if (table == null && groupIndex == null) HashMap<List<Long>, Int>() else null
+        // composite key -> group; a list-keyed map only when the composite does not fit in a long
+        val groupIndex = if (product < 9.0e18) LongIntMap() else null
+        val fallback = if (groupIndex == null) HashMap<List<Long>, Int>() else null
         val groupComposite = LongArrayList()
         val groupTuples = ArrayList<LongArray>()
         var counts = LongArray(64)
@@ -975,21 +974,7 @@ class InMemoryOrganismIndex(override val schema: QuerySchema, initialCapacity: I
                 }
                 composite = composite * radix[f] + local[f]
             }
-            val g = when {
-                table != null -> {
-                    val stored = table[composite.toInt()]
-                    if (stored == 0) {
-                        table[composite.toInt()] = groups + 1
-                        groups
-                    } else {
-                        stored - 1
-                    }
-                }
-
-                groupIndex != null -> groupIndex.getOrPut(composite, groups)
-
-                else -> fallback!!.getOrPut(local.toList()) { groups }
-            }
+            val g = groupIndex?.getOrPut(composite, groups) ?: fallback!!.getOrPut(local.toList()) { groups }
             if (g == groups) {
                 if (fallback != null) groupTuples.add(local.copyOf()) else groupComposite.add(composite)
                 if (groups == counts.size) counts = counts.copyOf(groups * 2)
@@ -1710,7 +1695,6 @@ class InMemoryOrganismIndex(override val schema: QuerySchema, initialCapacity: I
         private const val BULK_POSITIONS_PER_UNIT = 4000
         private const val MAX_DENSE_RANGE = 1L shl 20
         private const val MAX_PARALLEL_DENSE_RANGE = 1 shl 16
-        private const val MAX_DIRECT_GROUP_TABLE = (1 shl 22).toDouble()
         private val parallelPool: ForkJoinPool get() = indexPool
 
         /**
