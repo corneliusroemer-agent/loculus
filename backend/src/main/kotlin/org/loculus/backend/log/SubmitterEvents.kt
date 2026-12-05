@@ -3,6 +3,7 @@ package org.loculus.backend.log
 import org.loculus.backend.types.AccessionVersionInterface
 import org.loculus.backend.types.PreprocessingAnnotation
 import org.slf4j.LoggerFactory
+import org.slf4j.MDC
 import org.springframework.transaction.support.TransactionSynchronization
 import org.springframework.transaction.support.TransactionSynchronizationManager
 
@@ -35,6 +36,17 @@ object SubmitterEvents {
             .addKeyValue("with_errors", withErrors)
             .addKeyValue("with_warnings_only", withWarningsOnly)
             .log("entries deleted")
+        EventSink.record(
+            Event(
+                type = "entries_deleted",
+                outcome = Outcome.SUCCESS,
+                requestId = MDC.get(REQUEST_ID_MDC_KEY),
+                organism = MDC.get(ORGANISM_MDC_KEY),
+                groupId = groupId,
+                entryCount = entries,
+                details = mapOf("with_errors" to withErrors, "with_warnings_only" to withWarningsOnly),
+            ),
+        )
     }
 
     private fun processingAnnotation(
@@ -51,6 +63,24 @@ object SubmitterEvents {
             .addKeyValue("pipeline_version", pipelineVersion)
             .addKeyValue("fields", annotation.unprocessedFields.joinToString(",") { it.name }.take(MAX_VALUE_LENGTH))
             .log(annotation.message.take(MAX_VALUE_LENGTH))
+        EventSink.record(
+            Event(
+                type = event,
+                outcome = Outcome.SUCCESS,
+                requestId = MDC.get(REQUEST_ID_MDC_KEY),
+                organism = MDC.get(ORGANISM_MDC_KEY),
+                groupId = groupId,
+                entryCount = 1,
+                accessionsSample = listOf(accessionVersion.displayAccessionVersion()),
+                pipelineVersion = pipelineVersion,
+                errorClass = errorClassOf(annotation.message),
+                errorMessage = annotation.message,
+                details = mapOf(
+                    "unprocessed_fields" to annotation.unprocessedFields.map { it.name },
+                    "processed_fields" to annotation.processedFields.map { it.name },
+                ),
+            ),
+        )
     }
 
     private fun afterCommit(logEvent: () -> Unit) {

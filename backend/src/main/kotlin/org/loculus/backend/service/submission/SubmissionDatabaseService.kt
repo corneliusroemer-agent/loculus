@@ -59,6 +59,7 @@ import org.loculus.backend.errors.BadRequestException
 import org.loculus.backend.errors.ProcessingValidationException
 import org.loculus.backend.errors.UnprocessableEntityException
 import org.loculus.backend.log.AuditLogger
+import org.loculus.backend.log.EventContext
 import org.loculus.backend.log.SubmitterEvents
 import org.loculus.backend.metrics.STORE_PREPROCESSED_DATA_PHASE
 import org.loculus.backend.metrics.SUBMIT_PROCESSED_DATA_ENDPOINT
@@ -486,6 +487,9 @@ class SubmissionDatabaseService(
                 "Processing result counts: " +
                 processingResultCounts.entries.joinToString { "${it.key}=${it.value}" }
         }
+
+        EventContext.setAccessions(processedAccessionVersions)
+        EventContext.addDetail("processing_results", processingResultCounts.mapKeys { it.key.name })
 
         auditLogger.log(
             username = "<pipeline version $pipelineVersion>",

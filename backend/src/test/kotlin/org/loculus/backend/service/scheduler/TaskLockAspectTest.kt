@@ -9,12 +9,15 @@ import org.hamcrest.Matchers.`is`
 import org.hamcrest.Matchers.nullValue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
+import org.loculus.backend.log.EventLog
+import org.loculus.backend.log.Outcome
 import java.util.concurrent.TimeUnit
 
 class TaskLockAspectTest {
     private val taskLockService = mockk<TaskLockService>(relaxed = true)
     private val joinPoint = mockk<ProceedingJoinPoint>()
-    private val aspect = TaskLockAspect(taskLockService).also {
+    private val eventLog = mockk<EventLog>(relaxed = true)
+    private val aspect = TaskLockAspect(taskLockService, eventLog).also {
         it.setEmbeddedValueResolver { value -> if (value == "\${task.interval}") "10" else value }
     }
 
@@ -27,6 +30,21 @@ class TaskLockAspectTest {
         assertThat(result, `is`(nullValue()))
         verify(exactly = 0) { joinPoint.proceed() }
         verify(exactly = 0) { taskLockService.releaseLock(any(), any()) }
+    }
+
+    @Test
+    fun `WHEN a frequent task fails THEN its run is recorded, WHEN it succeeds quickly THEN it is not`() {
+        every { taskLockService.acquireLock("test-task", frequencyIntervalSeconds = 10) } returns true
+        every { joinPoint.proceed() } returns "done" andThenThrows IllegalStateException("boom")
+
+        aspect.lockTask(joinPoint, taskLock())
+        assertThrows<IllegalStateException> { aspect.lockTask(joinPoint, taskLock()) }
+
+        verify(exactly = 1) {
+            eventLog.record(
+                match { it.type == JOB_RUN_EVENT && it.outcome == Outcome.FAILURE && it.errorMessage == "boom" },
+            )
+        }
     }
 
     @Test

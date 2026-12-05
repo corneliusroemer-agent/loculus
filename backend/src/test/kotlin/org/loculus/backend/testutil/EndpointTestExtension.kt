@@ -229,6 +229,7 @@ private fun clearDatabaseStatement(): String = """
             seqset_citation_source,
             seqset_to_citation_source,
             audit_log,
+            event_log,
             table_update_tracker,
             task_lock
             cascade;
