@@ -134,6 +134,27 @@ test.describe('Sequence version banners', () => {
         await detailPage.goto(revisedAccessionVersion);
         await detailPage.expectNoNotLatestVersionBanner();
 
+        await test.step('hidden versions and revocations can be searched for', async () => {
+            // Default search shows only latest, non-revocation versions: the revision.
+            await search.ebolaSudan();
+            await search.enableSearchFields('Author affiliations', 'Version status');
+            await search.fill('Author affiliations', uuid);
+            await search.expectSequenceCount(1);
+            // Clearing the version status adds both v1s (the revocation stays hidden).
+            await search.clearSelect('Version status');
+            await search.expectSequenceCount(3);
+            await search.select('Collection country', 'France');
+            await search.expectSequenceCount(2);
+
+            await search.resetSearchForm();
+            await search.enableSearchFields('Is revocation');
+            await search.select('Is revocation', 'true');
+            await search.fill('Accession', toRevokeAccession, true);
+            await expect(
+                page.getByRole('link', { name: revocationAccessionVersion }),
+            ).toBeVisible();
+        });
+
         // Restore the revoked German sequence
         await detailPage.goto(revocationAccessionVersion);
         await search.restoreSequence();
