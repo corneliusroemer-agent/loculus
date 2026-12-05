@@ -209,7 +209,6 @@ describe('FieldSelectorModal', () => {
                 schema={{
                     defaultOrder: 'ascending',
                     defaultOrderBy: '',
-                    inputFields: [],
                     organismName: 'dummy',
                     primaryKey: ACCESSION_VERSION_FIELD,
                     submissionDataTypes: {

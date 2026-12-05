@@ -6,7 +6,7 @@ import { FieldSelectorButton } from './FieldSelector/FieldSelectorButton.tsx';
 import { FieldSelectorModal } from './FieldSelector/FieldSelectorModal.tsx';
 import { DropdownOptionBlock, type OptionBlockOption, RadioOptionBlock } from './OptionBlock.tsx';
 import { routes } from '../../../routes/routes.ts';
-import type { Schema } from '../../../types/config.ts';
+import type { ClientSchema } from '../../../types/config.ts';
 import type { ReferenceGenomesInfo } from '../../../types/referencesGenomes.ts';
 import { type MetadataVisibility } from '../../../utils/search.ts';
 import {
@@ -34,10 +34,10 @@ type DownloadFormProps = {
     setDownloadFormState: Dispatch<SetStateAction<DownloadFormState>>;
     allowSubmissionOfConsensusSequences: boolean;
     dataUseTermsEnabled: boolean;
-    schema: Schema;
+    schema: ClientSchema;
     downloadFieldVisibilities: Map<string, MetadataVisibility>;
     onSelectedFieldsChange: Dispatch<SetStateAction<Set<string>>>;
-    richFastaHeaderFields: Schema['richFastaHeaderFields'];
+    richFastaHeaderFields: ClientSchema['richFastaHeaderFields'];
     selectedReferenceNames?: SegmentReferenceSelections;
     referenceIdentifierField: string | undefined;
 };

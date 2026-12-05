@@ -1,7 +1,7 @@
 import { type Dispatch, type FC, type SetStateAction } from 'react';
 
 import { ACCESSION_VERSION_FIELD } from '../../../../settings.ts';
-import { type Metadata, type Schema } from '../../../../types/config.ts';
+import { type ClientSchema, type Metadata } from '../../../../types/config.ts';
 import type { ReferenceGenomesInfo } from '../../../../types/referencesGenomes.ts';
 import type { MetadataVisibility } from '../../../../utils/search.ts';
 import type { SegmentReferenceSelections } from '../../../../utils/sequenceTypeHelpers.ts';
@@ -14,7 +14,7 @@ import {
 type FieldSelectorProps = {
     isOpen: boolean;
     onClose: () => void;
-    schema: Schema;
+    schema: ClientSchema;
     downloadFieldVisibilities: Map<string, MetadataVisibility>;
     onSelectedFieldsChange: Dispatch<SetStateAction<Set<string>>>;
     selectedReferenceNames?: SegmentReferenceSelections;

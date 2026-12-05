@@ -5,6 +5,7 @@ import type { z, ZodError } from 'zod';
 
 import { ACCESSION_FIELD, FASTA_IDS_FIELD, FILES_HEADER_PREFIX, SUBMISSION_ID_INPUT_FIELD } from './settings.ts';
 import {
+    type ClientSchema,
     type FileSharingConfig,
     type InputField,
     type InstanceConfig,
@@ -174,6 +175,11 @@ function getConfig(organism: string): InstanceConfig {
 
 export function getSchema(organism: string): Schema {
     return getConfig(organism).schema;
+}
+
+export function getClientSchema(organism: string): ClientSchema {
+    const { inputFields: _inputFields, metadataTemplate: _metadataTemplate, ...clientSchema } = getSchema(organism);
+    return clientSchema;
 }
 
 export function getAuthorsFields(organism: string): string[] {

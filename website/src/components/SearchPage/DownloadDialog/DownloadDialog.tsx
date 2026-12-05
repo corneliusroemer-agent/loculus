@@ -8,7 +8,7 @@ import { type DownloadOption, type DownloadUrlGenerator } from './DownloadUrlGen
 import { getDefaultSelectedFields } from './FieldSelector/FieldSelectorModal.tsx';
 import type { SequenceFilter } from './SequenceFilters.tsx';
 import { ACCESSION_VERSION_FIELD } from '../../../settings.ts';
-import type { Metadata, Schema } from '../../../types/config.ts';
+import type { ClientSchema, Metadata } from '../../../types/config.ts';
 import type { ReferenceGenomesInfo } from '../../../types/referencesGenomes.ts';
 import { MetadataVisibility } from '../../../utils/search.ts';
 import {
@@ -30,8 +30,8 @@ type DownloadDialogProps = {
     allowSubmissionOfConsensusSequences: boolean;
     dataUseTermsEnabled: boolean;
     dataUseTermsAgreementHTML?: string;
-    schema: Schema;
-    richFastaHeaderFields: Schema['richFastaHeaderFields'];
+    schema: ClientSchema;
+    richFastaHeaderFields: ClientSchema['richFastaHeaderFields'];
     selectedReferenceNames?: SegmentReferenceSelections;
     referenceIdentifierField: string | undefined;
 };
