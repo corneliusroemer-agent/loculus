@@ -76,6 +76,7 @@ export const routes = {
     authCallback: () => '/auth/callback',
     authLoginFailed: () => '/auth/login-failed',
     datauseTermsPage: () => '/about/terms-of-use/data-use-terms',
+    restrictedDataUseTermsPage: () => '/about/terms-of-use/restricted-data',
 };
 
 function withOrganism(organism: string, path: `/${string}`) {
