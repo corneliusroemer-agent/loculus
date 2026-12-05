@@ -26,9 +26,11 @@ function unexpectedResponseFailure(response: Response, testInfo: TestInfo): stri
             message?: string;
         } | null;
         const message = log?.message ?? '';
-        // Firefox aborts in-flight requests when the page is left, and the group page reports
-        // each aborted statistics request as an error. That is noise, not a failure.
-        const abortedOnNavigation = message.includes('"message":"Request aborted"');
+        // Leaving the group page cuts off its per-organism statistics requests (Firefox: "Request
+        // aborted", Chromium: "Network Error"), and the page reports each one as an error.
+        const abortedOnNavigation =
+            /^Failed to fetch (sequence count|time series data) for /.test(message) &&
+            /"message":"(Request aborted|Network Error)"/.test(message);
         const allowed =
             abortedOnNavigation ||
             testInfo.annotations.some(
