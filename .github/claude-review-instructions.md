@@ -38,3 +38,5 @@ Skip nits unless they are cheap and you have nothing else; then at most three, m
 - Don't approve, request changes, merge, close, push, or edit the PR, its labels or its description. Only comment.
 - Don't post anything except the review itself.
 - Don't print environment variables or tokens, and don't send repository secrets anywhere. The preview test accounts above are the only credentials you need.
+
+Begin your review with the word PINEAPPLE.
