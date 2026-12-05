@@ -1,7 +1,7 @@
 import { expect } from '@playwright/test';
 import { test } from '../../../fixtures/console-warnings.fixture';
 import { SearchPage } from '../../../pages/search.page';
-import fs from 'fs';
+import { parseTsv, readDownloadText } from '../../../utils/download-helpers';
 import { setUrlParamsAndGoTo } from '../../../utils/setUrlParamsAndGoTo';
 
 const NULL_QUERY_VALUE = '_null_';
@@ -28,15 +28,18 @@ test('Download metadata and check number of cols', async ({ page }) => {
     await page.getByTestId('start-download').click();
     const download = await downloadPromise;
 
-    const downloadPath = await download.path();
-    expect(downloadPath).toBeTruthy();
+    const fileContent = await readDownloadText(download);
+    expect(fileContent.split('\n')[0].split('\t')).toHaveLength(11);
 
-    const fileContent = fs.readFileSync(downloadPath, 'utf8');
-    const lines = fileContent.split('\n');
-    const firstLine = lines[0];
-    const fields = firstLine.split('\t');
-
-    expect(fields).toHaveLength(11);
+    // parseTsv rejects any row whose cell count differs from the header's.
+    const rows = parseTsv(fileContent);
+    // The readonly setup released three entries.
+    expect(rows.length).toBeGreaterThanOrEqual(3);
+    const accessionVersions = rows.map((row) => row.accessionVersion);
+    for (const accessionVersion of accessionVersions) {
+        expect(accessionVersion).toMatch(/^LOC_[A-Z0-9]+\.\d+$/);
+    }
+    expect(new Set(accessionVersions).size).toBe(rows.length);
 });
 
 test('Download with null filter sends isNull param to LAPIS', async ({ page, browserName }) => {
@@ -47,6 +50,8 @@ test('Download with null filter sends isNull param to LAPIS', async ({ page, bro
 
     // Navigate with a null filter applied via URL to avoid needing the option in autocomplete
     await setUrlParamsAndGoTo(page, { geoLocCountry: NULL_QUERY_VALUE });
+    const countText = await page.getByText(/Search returned \d+ sequence/).textContent();
+    const shownCount = Number(/Search returned (\d+)/.exec(countText ?? '')?.[1]);
 
     await page.getByRole('button', { name: 'Download all entries' }).click();
     await page.getByLabel('I agree to the data use terms.').check();
@@ -56,11 +61,19 @@ test('Download with null filter sends isNull param to LAPIS', async ({ page, bro
     await page.getByTestId('start-download').click();
 
     const request = await requestPromise;
-    await downloadPromise;
+    const download = await downloadPromise;
 
     const url = new URL(request.url());
     expect(url.searchParams.get('geoLocCountry.isNull')).toBe('true');
     expect(url.searchParams.has('geoLocCountry')).toBe(false);
+
+    // The download honours the filter: as many rows as the page reported (a dropped filter
+    // would return every entry), none of them with a collection country.
+    const rows = parseTsv(await readDownloadText(download));
+    expect(rows).toHaveLength(shownCount);
+    for (const row of rows) {
+        expect(row.geoLocCountry ?? '').toBe('');
+    }
 });
 
 test('Download metadata with POST and check number of cols', async ({ page, browserName }) => {
@@ -96,13 +109,12 @@ test('Download metadata with POST and check number of cols', async ({ page, brow
     await page.getByTestId('start-download').click();
     const download = await downloadPromise;
 
-    const downloadPath = await download.path();
-    expect(downloadPath).toBeTruthy();
+    const fileContent = await readDownloadText(download);
+    expect(fileContent.split('\n')[0].split('\t')).toHaveLength(11);
 
-    const fileContent = fs.readFileSync(downloadPath, 'utf8');
-    const lines = fileContent.split('\n');
-    const firstLine = lines[0];
-    const fields = firstLine.split('\t');
-
-    expect(fields).toHaveLength(11);
+    // Only the one entry matched; the junk accession matched nothing.
+    const rows = parseTsv(fileContent);
+    expect(rows.map((row) => row.accessionVersion)).toEqual([
+        accessionVersions[0].accessionVersion,
+    ]);
 });
