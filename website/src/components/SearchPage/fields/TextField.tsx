@@ -10,9 +10,14 @@ import {
     type FocusEventHandler,
     type ChangeEventHandler,
     type ClipboardEvent,
+    type InputHTMLAttributes,
+    type KeyboardEventHandler,
 } from 'react';
 
-interface TextFieldProps {
+interface TextFieldProps extends Omit<
+    InputHTMLAttributes<HTMLInputElement>,
+    'onChange' | 'onFocus' | 'onBlur' | 'onKeyDown' | 'color'
+> {
     label?: string;
     disabled?: boolean;
     onChange?: ChangeEventHandler<HTMLInputElement | HTMLTextAreaElement>;
@@ -20,6 +25,7 @@ interface TextFieldProps {
     fieldValue?: string | number | readonly string[];
     className?: string;
     onFocus?: FocusEventHandler<HTMLInputElement | HTMLTextAreaElement>;
+    onKeyDown?: KeyboardEventHandler<HTMLInputElement | HTMLTextAreaElement>;
     multiline?: boolean;
     onBlur?: FocusEventHandler<HTMLInputElement | HTMLTextAreaElement>;
     type?: string;
@@ -29,7 +35,24 @@ const inputClasses = floatingLabelTheme.input.default.outlined.md;
 const labelClasses = floatingLabelTheme.label.default.outlined.md;
 
 export const TextField = forwardRef<HTMLInputElement | HTMLTextAreaElement, TextFieldProps>(function (props, ref) {
-    const { label, disabled, onChange, autoComplete, fieldValue, className, onFocus, multiline, onBlur } = props;
+    const {
+        label,
+        disabled,
+        onChange,
+        autoComplete,
+        fieldValue,
+        className,
+        onFocus,
+        onKeyDown,
+        multiline,
+        onBlur,
+        // `placeholder` and `id` are intentionally not forwarded: the floating label takes the
+        // placeholder's place and the input always renders with an empty placeholder, and the
+        // FloatingLabel pairs input and label via its own generated id.
+        placeholder: _placeholder,
+        id: _id,
+        ...restProps
+    } = props;
     const id = useId();
     const [isTransitionEnabled, setIsTransitionEnabled] = useState(false);
     const [hasFocus, setHasFocus] = useState(false);
@@ -116,11 +139,13 @@ export const TextField = forwardRef<HTMLInputElement | HTMLTextAreaElement, Text
             ...standardProps,
             onFocus: inputOnFocus,
             onBlur: inputOnBlur,
+            onKeyDown,
             onPaste: handlePaste,
             ref: ref as LegacyRef<HTMLInputElement>,
             label: label ?? '',
             step: props.type === 'int' ? 1 : undefined,
             placeholder: ' ', // Label already serves as placeholder
+            ...restProps,
         };
 
         return (
@@ -161,6 +186,7 @@ export const TextField = forwardRef<HTMLInputElement | HTMLTextAreaElement, Text
         ref: refTextArea,
         onFocus: onFocusHTMLArea,
         onBlur: onBlurHTMLArea,
+        onKeyDown,
         value: fieldValue,
         placeholder: ' ', // Label already serves as placeholder
     };
