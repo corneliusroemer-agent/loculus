@@ -1609,6 +1609,46 @@ def test_parse_date_into_range(case: DateRangeCase) -> None:
         assert result.datum == case.expected_datum, case.name
 
 
+@pytest.mark.parametrize("bad_date", ["not a date", "20-01-2020/2021-06-30", "2021-13"])
+def test_parse_date_into_range_reports_unparseable_date_once(bad_date: str) -> None:
+    results = {
+        field_type: ProcessingFunctions.parse_date_into_range(
+            {"date": bad_date},
+            f"field_{field_type}",
+            ["date"],
+            {"fieldType": field_type},
+            replace(DEFAULT_TEST_CONTEXT, submitted_at=ts_from_ymd(2022, 1, 1)),
+            DEFAULT_EXTERNAL_SERVICES,
+        )
+        for field_type in ("dateRangeString", "dateRangeLower", "dateRangeUpper")
+    }
+
+    assert len(results["dateRangeString"].errors) == 1
+    assert "field_dateRangeString" in results["dateRangeString"].errors[0]
+    for bound in ("dateRangeLower", "dateRangeUpper"):
+        assert results[bound].errors == []
+        assert results[bound].datum is None
+
+
+def test_parse_date_into_range_good_date_still_produces_bounds() -> None:
+    expected = {
+        "dateRangeString": "2021-03",
+        "dateRangeLower": "2021-03-01",
+        "dateRangeUpper": "2021-03-31",
+    }
+    for field_type, datum in expected.items():
+        result = ProcessingFunctions.parse_date_into_range(
+            {"date": "2021-03"},
+            "field_name",
+            ["date"],
+            {"fieldType": field_type},
+            replace(DEFAULT_TEST_CONTEXT, submitted_at=ts_from_ymd(2022, 1, 1)),
+            DEFAULT_EXTERNAL_SERVICES,
+        )
+        assert result.errors == []
+        assert result.datum == datum
+
+
 @pytest.mark.parametrize(
     ("function_name", "input_key", "raw_value", "expected_datum"),
     [

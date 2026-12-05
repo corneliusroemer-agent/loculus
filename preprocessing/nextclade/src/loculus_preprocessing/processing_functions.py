@@ -393,7 +393,7 @@ class ProcessingFunctions:
             )
 
     @staticmethod
-    def parse_date_into_range(  # noqa: C901, PLR0912, PLR0913, PLR0915, PLR0917
+    def parse_date_into_range(  # noqa: C901, PLR0911, PLR0912, PLR0913, PLR0914, PLR0915, PLR0917
         input_data: InputMetadata,
         output_field: str,
         input_fields: list[str],
@@ -414,6 +414,8 @@ class ProcessingFunctions:
         fieldType: "dateRangeString" | "dateRangeLower" | "dateRangeUpper"
         Default fieldType is "dateRangeString" - in the case of a range the date is returned
         as a single month/year or an ISO date range format by function `derive_date_range_string`
+        The lower and upper bound fields report no error when the date cannot be parsed, so the
+        organism config must also define a `dateRangeString` field on the same input.
         """
         if not args:
             args = {"fieldType": "dateRangeString"}
@@ -445,6 +447,10 @@ class ProcessingFunctions:
         warnings: list[str] = []
         errors: list[str] = []
 
+        # The bound fields sit next to a dateRangeString field that reads the same input and
+        # reports parse failures, so they stay silent to avoid reporting one bad date three times.
+        is_bound_field = args["fieldType"] in {"dateRangeLower", "dateRangeUpper"}
+
         datum = convert_to_date_range(input_date_str)
 
         if datum is None:
@@ -464,6 +470,8 @@ class ProcessingFunctions:
                 upper_date = convert_to_date_range(match.group(2))
 
                 if lower_date is None or upper_date is None:
+                    if is_bound_field:
+                        return RawProcessingResult(datum=None)
                     return processing_error(
                         f"Metadata field {output_field}: "
                         f"Detected date range but could not parse date: {input_date_str}."
@@ -492,6 +500,8 @@ class ProcessingFunctions:
             warnings.append(f"Metadata field {output_field}:'{input_date_str}' - " + datum.message)
 
         if datum is None:
+            if is_bound_field:
+                return RawProcessingResult(datum=None)
             return processing_error(
                 f"Metadata field {output_field}: Date {input_date_str} could not be parsed."
             )
