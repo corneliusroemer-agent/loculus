@@ -30,6 +30,9 @@ def attributes_by_tag(
         ("Male", "Male"),
         ("Region [north]", "Region [north]"),
         ("[NCIT:C1] in the middle", "[NCIT:C1] in the middle"),
+        ("Cough [HP:0012735], Fever [HP:0001945]", "Cough, Fever"),
+        ("Blood [UBERON:0000178]; Swab [GENEPIO:0100027]", "Blood; Swab"),
+        ("[NCIT:C46109]", ""),
     ],
 )
 def test_strip_ontology_id(value: str, expected: str):
@@ -47,6 +50,10 @@ def test_standard_names_have_ontology_ids_stripped_and_custom_names_do_not():
     assert attrs["host sex"].value == "Female"
     assert attrs["collection device"].value == "Swab"
     assert attrs["authors"].value == "Doe, J. [NCIT:C1]"
+
+
+def test_value_that_is_only_an_ontology_id_falls_back_to_the_default():
+    assert attributes_by_tag({"hostGender": "[NCIT:C46109]"})["host sex"].value == "not provided"
 
 
 def test_host_age_has_units_years():
@@ -91,12 +98,12 @@ def test_isolation_source_merges_host_and_environmental_sources_without_duplicat
     attrs = attributes_by_tag(
         {
             "anatomicalMaterial": "Blood [UBERON:0000178]",
-            "bodyProduct": "Blood [UBERON:0000178]",
+            "bodyProduct": "Blood [UBERON:0000178]; Swab [GENEPIO:0100027]",
             "environmentalSite": "Wastewater treatment plant",
         }
     )
-    assert attrs["isolation source"].value == "Blood; Wastewater treatment plant"
-    assert attrs["isolation source host-associated"].value == "Blood; Blood"
+    assert attrs["isolation source"].value == "Blood; Swab; Wastewater treatment plant"
+    assert attrs["isolation source host-associated"].value == "Blood; Blood; Swab"
 
 
 def test_missing_and_empty_values_produce_no_attributes():

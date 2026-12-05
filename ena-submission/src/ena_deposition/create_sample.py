@@ -47,12 +47,13 @@ from .submission_types import (
 
 logger = logging.getLogger(__name__)
 
-ONTOLOGY_ID_SUFFIX = re.compile(r"\s*\[[A-Za-z][A-Za-z0-9_]*:[A-Za-z0-9_.-]+\]\s*$")
+# An ontology ID at the end of each term of a ",", ";" separated list
+ONTOLOGY_ID_SUFFIX = re.compile(r"\s*\[[A-Za-z][A-Za-z0-9_]*:[A-Za-z0-9_.-]+\](?=\s*(?:[,;]|$))")
 
 
 def strip_ontology_id(value: str) -> str:
-    """Turn "Male [NCIT:C46109]" into "Male"."""
-    return ONTOLOGY_ID_SUFFIX.sub("", value)
+    """Turn "Cough [HP:0012735], Fever [HP:0001945]" into "Cough, Fever"."""
+    return ONTOLOGY_ID_SUFFIX.sub("", value).strip()
 
 
 def get_sample_attributes(
