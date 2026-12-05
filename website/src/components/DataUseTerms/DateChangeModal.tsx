@@ -35,7 +35,7 @@ export const datePickerTheme: DatepickerTheme = {
             base: 'p-1',
         },
         footer: {
-            base: 'flex mt-2 space-x-2',
+            base: 'flex mt-2 gap-x-2',
             button: {
                 base: 'w-full rounded-lg px-5 py-2 text-center text-sm font-medium focus:ring-4 focus:ring-primary-300',
                 today: 'bg-primary-700 text-white hover:bg-primary-800 dark:bg-primary-600 dark:hover:bg-primary-700',
