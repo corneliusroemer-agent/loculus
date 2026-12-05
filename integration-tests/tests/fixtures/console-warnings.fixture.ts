@@ -26,17 +26,10 @@ function unexpectedResponseFailure(response: Response, testInfo: TestInfo): stri
             message?: string;
         } | null;
         const message = log?.message ?? '';
-        // Leaving the group page cuts off its per-organism statistics requests (Firefox: "Request
-        // aborted", Chromium: "Network Error"), and the page reports each one as an error.
-        const abortedOnNavigation =
-            /^Failed to fetch (sequence count|time series data) for /.test(message) &&
-            /"message":"(Request aborted|Network Error)"/.test(message);
-        const allowed =
-            abortedOnNavigation ||
-            testInfo.annotations.some(
-                ({ type, description = '' }) =>
-                    type === 'allow-console-error' && message.includes(description),
-            );
+        const allowed = testInfo.annotations.some(
+            ({ type, description = '' }) =>
+                type === 'allow-console-error' && message.includes(description),
+        );
         return log?.level === 'error' && !allowed
             ? `client-side error report: ${message}`
             : undefined;
