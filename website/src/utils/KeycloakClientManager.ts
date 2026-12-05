@@ -24,12 +24,10 @@ export const KeycloakClientManager = {
             logger.info(`Keycloak issuer discovered: ${issuerUrl}`);
             _keycloakClient = new keycloakIssuer.Client(getClientMetadata());
         } catch (error) {
-            // @ts-expect-error -- `code` maybe doesn't exist on error
-            if (error?.code !== 'ECONNREFUSED') {
-                logger.error(`Error discovering keycloak issuer: ${error}`);
-                throw error;
-            }
-            logger.warn(`Connection refused when trying to discover the keycloak issuer at url: ${issuerUrl}`);
+            // Any discovery failure (connection refused, timeout, DNS, 5xx, TLS, ...) is handled
+            // the same way: log it and return no client, so the auth middleware treats the request
+            // as logged out instead of failing even public pages while Keycloak is unhealthy.
+            logger.warn(`Could not discover the keycloak issuer at url: ${issuerUrl}: ${error}`);
         }
 
         return _keycloakClient;
