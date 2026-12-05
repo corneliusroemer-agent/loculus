@@ -1,4 +1,4 @@
-import { type FC, useId } from 'react';
+import { type FC, useEffect, useId, useState } from 'react';
 
 import { BaseDialog } from './BaseDialog.tsx';
 import { Button } from './Button';
@@ -59,8 +59,14 @@ export const FieldSelectorModal: FC<FieldSelectorModalProps> = ({
         }, 0);
     };
 
+    const [query, setQuery] = useState('');
+    useEffect(() => {
+        if (!isOpen) setQuery('');
+    }, [isOpen]);
+    const shownFields = fields.filter((field) => fieldMatchesQuery(field, query));
+
     const handleSelectAll = () => {
-        fields.forEach((field) => {
+        shownFields.forEach((field) => {
             if (!shouldDisableCheckbox(field.displayState)) {
                 setFieldSelected(field.name, true);
             }
@@ -72,7 +78,7 @@ export const FieldSelectorModal: FC<FieldSelectorModalProps> = ({
     };
 
     const handleSelectNone = () => {
-        fields.forEach((field) => {
+        shownFields.forEach((field) => {
             if (!shouldDisableCheckbox(field.displayState)) {
                 setFieldSelected(field.name, false);
             }
@@ -85,7 +91,7 @@ export const FieldSelectorModal: FC<FieldSelectorModalProps> = ({
     };
 
     // Group fields by header
-    const fieldsByHeader = fields.reduce<Record<string, FieldItem[]>>((acc, field) => {
+    const fieldsByHeader = shownFields.reduce<Record<string, FieldItem[]>>((acc, field) => {
         const header = field.header ?? 'Other';
         acc[header] = acc[header] ?? [];
         acc[header].push(field);
@@ -109,25 +115,43 @@ export const FieldSelectorModal: FC<FieldSelectorModalProps> = ({
     return (
         <BaseDialog title={title} isOpen={isOpen} onClose={onClose} fullWidth={false}>
             <div className='min-w-[1000px]'></div>
-            <div className='mt-2 flex justify-between px-2'>
+            <div className='mt-2 flex items-center justify-between gap-4 px-2'>
+                <input
+                    type='search'
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    placeholder='Filter fields'
+                    aria-label='Filter fields'
+                    autoFocus
+                    className='w-72 rounded border border-gray-300 px-3 py-1.5 text-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500'
+                    data-testid='field-selector-filter'
+                />
+                {query.trim() !== '' && (
+                    <span className='text-sm text-gray-500 mr-auto' data-testid='field-selector-filter-count'>
+                        {shownFields.length} of {fields.length} fields
+                    </span>
+                )}
                 <div>
                     <Button
                         type='button'
                         className='text-sm text-primary-600 hover:text-primary-900 font-medium mr-4'
                         onClick={handleSelectAll}
                     >
-                        Select all
+                        {query.trim() === '' ? 'Select all' : 'Select all shown'}
                     </Button>
                     <Button
                         type='button'
                         className='text-sm text-primary-600 hover:text-primary-900 font-medium'
                         onClick={handleSelectNone}
                     >
-                        Select none
+                        {query.trim() === '' ? 'Select none' : 'Select none shown'}
                     </Button>
                 </div>
             </div>
             <div className='mt-2 max-h-[60vh] overflow-y-auto p-2'>
+                {shownFields.length === 0 && (
+                    <p className='text-sm text-gray-500 mb-6'>No field matches “{query.trim()}”.</p>
+                )}
                 {headerGroups.map((headerGroup) => (
                     <div key={headerGroup.header} className='mb-6'>
                         <h3 className='font-medium text-lg mb-2 text-gray-700'>{headerGroup.header}</h3>
@@ -196,6 +220,16 @@ const FieldSelectorModalField: FC<FieldSelectorModalFieldProps> = ({ field, hand
         </div>
     );
 };
+
+/** Case-insensitive match on display name, field name or section header; spaces and underscores are ignored. */
+export function fieldMatchesQuery(field: FieldItem, query: string) {
+    const normalize = (text: string) => text.toLowerCase().replace(/[\s_-]+/g, '');
+    const needle = normalize(query);
+    if (needle === '') return true;
+    return [field.displayName, field.name, field.header].some(
+        (text) => text !== undefined && normalize(text).includes(needle),
+    );
+}
 
 function isCheckboxChecked(field: FieldItem) {
     if (field.displayState?.type === fieldItemDisplayStateType.disabled) {
