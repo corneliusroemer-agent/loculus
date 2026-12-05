@@ -121,6 +121,16 @@ class SyntheticIndexBenchmark {
             index.select(latestIds, listOf(OrderByField("division", OrderDirection.ASCENDING)), null, 0, 100)
         }
         measure("select country subset, all, by date") { index.select(countryIds, dateDesc, null, 0, null) }
+        val walkOrSort = listOf("country subset" to countryIds, "latest" to latestIds)
+        for ((name, ids) in walkOrSort) {
+            for (limit in listOf(null, 10_000)) {
+                val label = "select $name (${ids.cardinality}), ${limit ?: "all"}, by date"
+                measure("$label, permutation") { index.select(ids, dateDesc, null, 0, limit) }
+                InMemoryOrganismIndex.usePermutations = false
+                measure("$label, sort") { index.select(ids, dateDesc, null, 0, limit) }
+                InMemoryOrganismIndex.usePermutations = true
+            }
+        }
         measure("nucleotide mutations, latest, 5 %") { index.mutations(latestIds, SequenceType.NUCLEOTIDE, 0.05) }
         measure("nucleotide mutations, all, 5 %") { index.mutations(all, SequenceType.NUCLEOTIDE, 0.05) }
         measure("nucleotide mutations, country subset, 5 %") {
