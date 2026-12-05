@@ -33,13 +33,15 @@ class MetadataMapping(BaseModel):
     # Map from Biosample key to dict that defines:
     # - which Loculus field(s) to use as input
     # - (optional) function: currently only "match" supported
-    # - (optional) args: list of regexes that match against values
+    # - (optional) args: list of regexes that match against values ("true" if all match)
+    # - (optional) false_args: list of regexes for "false"; if neither matches, omit
     # - (optional) units: units added to sample attribute
     # - (optional) default: default value if field not in input data
     loculus_fields: list[str]
     default: str | None = None
     function: str | None = None
     args: list[str] | None = None
+    false_args: list[str] | None = None
     units: str | None = None
 
 

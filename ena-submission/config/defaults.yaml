@@ -70,7 +70,8 @@ metadata_mapping:
   'hospitalisation':
     loculus_fields: [hostHealthState]
     function: match
-    args: [Hospital]
+    args: ['hospital(?!.*\b(not|no)\b)']
+    false_args: ['(not|non)[ -]?hospitali[sz]ed|no hospital|outpatient']
   'illness symptoms':
     loculus_fields: [signsAndSymptoms]
   'collection date':
