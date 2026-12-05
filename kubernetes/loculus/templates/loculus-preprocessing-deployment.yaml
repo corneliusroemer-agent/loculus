@@ -36,6 +36,18 @@ spec:
       {{- include "possiblePriorityClassName" $ | nindent 6 }}
       {{- include "loculus.podScheduling" $ | nindent 6 }}
       initContainers:
+        # Pull the pipeline image while waiting below; kubelet pulls a container's image only when it starts it.
+        - name: pull-pipeline-image
+          image: {{ $processingConfig.image}}:{{ $thisDockerTag }}
+          imagePullPolicy: {{ $.Values.imagePullPolicy }}
+          command: ["true"]
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              cpu: 100m
+              memory: 32Mi
         # The pipeline exits when Keycloak or the backend is unreachable, so starting it before
         # they are up only produces CrashLoopBackOff with growing back-off delays.
         - name: wait-for-backend-and-keycloak
