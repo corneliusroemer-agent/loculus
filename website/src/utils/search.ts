@@ -31,7 +31,8 @@ export const HALF_SCREEN_PARAM = 'halfScreen';
 
 export type SearchResponse = {
     data: TableSequenceData[];
-    totalCount: number;
+    /** null when the server-side count query failed */
+    totalCount: number | null;
 };
 
 type InitialVisibilityAccessor = (field: MetadataFilter) => boolean;

@@ -73,12 +73,14 @@ function renderSearchFullUI({
     referenceGenomesInfo = SINGLE_SEG_SINGLE_REF_REFERENCEGENOMES,
     hiddenFieldValues = {},
     referenceIdentifierField,
+    initialCount = 0,
 }: {
     searchFormFilters?: MetadataFilter[];
     clientConfig?: ClientConfig;
     referenceGenomesInfo?: ReferenceGenomesInfo;
     hiddenFieldValues?: FieldValues;
     referenceIdentifierField?: string | undefined;
+    initialCount?: number | null;
 } = {}) {
     const metadataSchema: MetadataFilter[] = searchFormFilters.map((filter) => ({
         ...filter,
@@ -101,7 +103,7 @@ function renderSearchFullUI({
             referenceIdentifierField,
         } as Schema,
         initialData: [],
-        initialCount: 0,
+        initialCount,
         initialQueryDict: {},
         hiddenFieldValues,
         isReleasedPage: true,
@@ -150,6 +152,33 @@ describe('SearchFullUI', () => {
     it('renders without crashing', () => {
         renderSearchFullUI();
         expect(screen.getByText(/Search returned 2 sequences/i)).toBeInTheDocument();
+    });
+
+    it('says the count is unavailable instead of showing a number when the count request fails', () => {
+        mockUseAggregated.mockReturnValue({
+            data: undefined,
+            isPending: false,
+            error: { message: 'LAPIS is down', response: { status: 500 } },
+            isError: true,
+            mutate: vi.fn(),
+        });
+        renderSearchFullUI();
+        expect(screen.getByText('Sequence count currently unavailable')).toBeInTheDocument();
+        expect(screen.queryByText(/Search returned \d+ sequence/i)).not.toBeInTheDocument();
+        expect(document.querySelector('.animate-spin')).not.toBeInTheDocument();
+    });
+
+    it('shows a loading text instead of 0 while the count is pending and the server-side count failed', () => {
+        mockUseAggregated.mockReturnValue({
+            data: undefined,
+            isPending: true,
+            error: null,
+            isError: false,
+            mutate: vi.fn(),
+        });
+        renderSearchFullUI({ initialCount: null });
+        expect(screen.getByText('Loading sequence count…')).toBeInTheDocument();
+        expect(screen.queryByText(/Search returned \d+ sequence/i)).not.toBeInTheDocument();
     });
 
     it('displays sequences data correctly', async () => {

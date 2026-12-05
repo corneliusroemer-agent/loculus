@@ -50,7 +50,7 @@ export interface InnerSearchFullUIProps {
     schema: Schema;
     hiddenFieldValues?: FieldValues;
     initialData: TableSequenceData[];
-    initialCount: number;
+    initialCount: number | null;
     initialQueryDict: QueryState;
     showEditDataUseTermsControls?: boolean;
     dataUseTermsEnabled?: boolean;
@@ -62,8 +62,21 @@ export interface InnerSearchFullUIProps {
     isReleasedPage: boolean;
 }
 
-const buildSequenceCountText = (totalSequences: number | undefined, oldCount: number | null, initialCount: number) => {
+const buildSequenceCountText = (
+    totalSequences: number | undefined,
+    oldCount: number | null,
+    initialCount: number | null,
+    countUnavailable: boolean,
+) => {
+    // never fall back to a stale count on error: it reads as a fresh result
+    if (countUnavailable) {
+        return 'Sequence count currently unavailable';
+    }
     const sequenceCount = totalSequences ?? oldCount ?? initialCount;
+    // the server-side count failed and the client-side one has not resolved yet: don't show a made-up 0
+    if (sequenceCount === null) {
+        return 'Loading sequence count…';
+    }
 
     const formattedCount = formatNumberWithDefaultLocale(sequenceCount);
     const pluralSuffix = sequenceCount === 1 ? '' : 's';
@@ -252,6 +265,10 @@ const InnerSearchFullUI = ({
         }
     }, [aggregatedHook.data?.data, oldCount]);
 
+    // a failed query counts as settled, otherwise the spinner and the wait cursor never go away
+    const countSettled = firstClientSideLoadOfCountCompleted || aggregatedHook.isError;
+    const dataSettled = firstClientSideLoadOfDataCompleted || detailsHook.isError;
+
     const showMutationSearch = schema.submissionDataTypes.consensusSequences;
 
     return (
@@ -305,7 +322,7 @@ const InnerSearchFullUI = ({
                     (aggregatedHook.error?.response?.status === 503 ? (
                         <div className='p-3 rounded-lg text-lg text-gray-700 text-italic'>
                             {' '}
-                            The retrieval database is currently initializing – please check back later.
+                            Sequence data is currently unavailable – please check back shortly.
                         </div>
                     ) : (
                         <div className='bg-red-400 p-3 rounded-lg'>
@@ -335,7 +352,7 @@ const InnerSearchFullUI = ({
                 <div
                     className={`
                         ${
-                            !(firstClientSideLoadOfCountCompleted && firstClientSideLoadOfDataCompleted)
+                            !(countSettled && dataSettled)
                                 ? 'cursor-wait pointer-events-none'
                                 : detailsHook.isPending || aggregatedHook.isPending
                                   ? 'opacity-50 pointer-events-none'
@@ -350,11 +367,8 @@ const InnerSearchFullUI = ({
                     )}
                     <div className='text-sm text-gray-800 mb-6 justify-between flex flex-wrap gap-4'>
                         <div className='mt-auto'>
-                            {buildSequenceCountText(totalSequences, oldCount, initialCount)}
-                            {detailsHook.isPending ||
-                            aggregatedHook.isPending ||
-                            !firstClientSideLoadOfCountCompleted ||
-                            !firstClientSideLoadOfDataCompleted ? (
+                            {buildSequenceCountText(totalSequences, oldCount, initialCount, aggregatedHook.isError)}
+                            {detailsHook.isPending || aggregatedHook.isPending || !countSettled || !dataSettled ? (
                                 <span className='ml-3 appearSlowly inline-block'>
                                     <Spinner size='xs' />
                                 </span>
