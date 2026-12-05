@@ -11,15 +11,24 @@ function pluralEntries(n: number) {
     return n === 1 ? '1 entry' : `${n} entries`;
 }
 
+/** The approval part and the error part of a group's line; either may be absent. */
 export function describeCounts({ readyToApprove, withErrors }: { readyToApprove: number; withErrors: number }) {
-    if (readyToApprove > 0 && withErrors > 0) {
-        return `${pluralEntries(readyToApprove)} waiting for your approval, ${withErrors} with errors`;
+    if (readyToApprove === 0) {
+        return { approval: undefined, errors: `${pluralEntries(withErrors)} with errors to fix` };
     }
-    if (readyToApprove > 0) {
-        return `${pluralEntries(readyToApprove)} waiting for your approval`;
-    }
-    return `${pluralEntries(withErrors)} with errors to fix`;
+    return {
+        approval: `${pluralEntries(readyToApprove)} waiting for your approval`,
+        errors: withErrors > 0 ? `${withErrors} with errors` : undefined,
+    };
 }
+
+const CountsText: FC<ReturnType<typeof describeCounts>> = ({ approval, errors }) => (
+    <>
+        {approval}
+        {approval !== undefined && errors !== undefined && ', '}
+        {errors !== undefined && <span className='text-red-700'>{errors}</span>}
+    </>
+);
 
 type PendingApprovalBannerViewProps = {
     organism: string;
@@ -52,7 +61,7 @@ export const PendingApprovalBannerView: FC<PendingApprovalBannerViewProps> = ({
                         <span className='font-medium'>{organismDisplayName}</span>
                         {showGroupNames && <span className='text-gray-600'> ({g.groupName})</span>}
                         {': '}
-                        <span className={g.withErrors > 0 ? 'text-red-700' : undefined}>{describeCounts(g)}</span>
+                        <CountsText {...describeCounts(g)} />
                         {'. '}
                         <a
                             href={routes.userSequenceReviewPage(organism, g.groupId)}

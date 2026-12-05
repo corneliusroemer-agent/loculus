@@ -16,11 +16,20 @@ const groupB: GroupPendingCounts = { groupId: 2, groupName: 'Lab B', readyToAppr
 
 describe('describeCounts', () => {
     test.each([
-        [{ readyToApprove: 12, withErrors: 3 }, '12 entries waiting for your approval, 3 with errors'],
-        [{ readyToApprove: 1, withErrors: 0 }, '1 entry waiting for your approval'],
-        [{ readyToApprove: 0, withErrors: 2 }, '2 entries with errors to fix'],
+        [
+            { readyToApprove: 12, withErrors: 3 },
+            { approval: '12 entries waiting for your approval', errors: '3 with errors' },
+        ],
+        [
+            { readyToApprove: 1, withErrors: 0 },
+            { approval: '1 entry waiting for your approval', errors: undefined },
+        ],
+        [
+            { readyToApprove: 0, withErrors: 2 },
+            { approval: undefined, errors: '2 entries with errors to fix' },
+        ],
     ])('%o', (counts, expected) => {
-        expect(describeCounts(counts)).toBe(expected);
+        expect(describeCounts(counts)).toEqual(expected);
     });
 });
 
