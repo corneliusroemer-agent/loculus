@@ -803,7 +803,12 @@ class InMemoryOrganismIndex(override val schema: QuerySchema, initialCapacity: I
     }
 
     /** counts per dense key of the ids in [start, end) and the keys in first-seen order */
-    private fun countDense(ids: RoaringBitmap, start: Int, end: Int, source: GroupKeySource): Triple<LongArray, IntArray, Int> {
+    private fun countDense(
+        ids: RoaringBitmap,
+        start: Int,
+        end: Int,
+        source: GroupKeySource,
+    ): Triple<LongArray, IntArray, Int> {
         val counts = LongArray(source.denseRange)
         val order = IntArray(source.denseRange)
         var groups = 0
