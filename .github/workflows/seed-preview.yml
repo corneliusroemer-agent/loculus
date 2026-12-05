@@ -1,0 +1,102 @@
+name: Seed preview with example data
+# Fills a PR preview with data in every state (released, revised, revoked, restricted, awaiting
+# review, with errors, multi-segment, seqset), owned by testuser in "Preview seed group".
+# Informational only: never a required check, and a failure does not affect the preview.
+on:
+  pull_request:
+    types: [labeled, opened, synchronize, reopened]
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: "PR whose preview to seed (empty: only validate the seed suite, no seeding)"
+        required: false
+        type: string
+concurrency:
+  # A new push recreates the preview's databases, so a seed still running for the old commit is moot.
+  group: seed-preview-${{ github.event.pull_request.number || inputs.pr_number || github.run_id }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+  pull-requests: read
+jobs:
+  seed:
+    # Previews exist only for PRs labelled "preview"; fork PRs get no secrets.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (contains(github.event.pull_request.labels.*.name, 'preview') &&
+       github.event.pull_request.head.repo.full_name == github.repository &&
+       (github.event.action != 'labeled' || github.event.label.name == 'preview'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    env:
+      ARGOCD_TOKEN: ${{ secrets.ARGOCD_LOCULUS_READONLY_TOKEN }}
+    steps:
+      - name: Resolve PR
+        id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_PR: ${{ github.event.pull_request.number }}
+          INPUT_PR: ${{ inputs.pr_number }}
+        run: |
+          number="${EVENT_PR:-$INPUT_PR}"
+          if [ -z "$number" ]; then
+            echo "mode=validate" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          gh api "repos/${GITHUB_REPOSITORY}/pulls/${number}" \
+            --jq '"number=\(.number)\nbranch=\(.head.ref)\nsha=\(.head.sha)"' >> "$GITHUB_OUTPUT"
+          echo "mode=seed" >> "$GITHUB_OUTPUT"
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ steps.pr.outputs.sha || github.sha }}
+      - name: Wait for the preview to run this commit
+        id: preview
+        if: steps.pr.outputs.mode == 'seed'
+        run: |
+          if [ -z "$ARGOCD_TOKEN" ]; then
+            echo "::notice::ARGOCD_LOCULUS_READONLY_TOKEN is not set; not seeding"
+            exit 0
+          fi
+          python3 .github/scripts/wait_for_preview.py \
+            --branch "${{ steps.pr.outputs.branch }}" \
+            --pr-number "${{ steps.pr.outputs.number }}" \
+            --sha "${{ steps.pr.outputs.sha }}" || { rc=$?; [ "$rc" -eq 2 ] && exit 0; exit "$rc"; }
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: ./integration-tests/.nvmrc
+      - name: Install dependencies
+        run: cd integration-tests && npm ci
+      - name: Resolve Playwright version
+        id: playwright-version
+        run: cd integration-tests && echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+      - name: Cache Playwright browsers
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-chromium-${{ steps.playwright-version.outputs.version }}
+      - name: Validate the seed suite
+        run: cd integration-tests && npx tsc --noEmit && npx playwright test -c playwright.seed.config.ts --list
+      - name: Install Chromium
+        if: steps.preview.outputs.url != ''
+        run: cd integration-tests && npx playwright install --with-deps --only-shell chromium
+      - name: Seed
+        if: steps.preview.outputs.url != ''
+        env:
+          PLAYWRIGHT_TEST_BASE_URL: ${{ steps.preview.outputs.url }}
+        run: |
+          cd integration-tests
+          npx playwright test -c playwright.seed.config.ts
+      - name: Summary
+        if: steps.preview.outputs.url != '' && !cancelled()
+        run: |
+          {
+            echo "Seeded ${{ steps.preview.outputs.url }}: log in as testuser / testuser,"
+            echo "group \"Preview seed group\". See the Playwright report artifact for details."
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: steps.preview.outputs.url != '' && !cancelled()
+        with:
+          name: seed-playwright-report
+          path: integration-tests/playwright-report/
+          retention-days: 7
