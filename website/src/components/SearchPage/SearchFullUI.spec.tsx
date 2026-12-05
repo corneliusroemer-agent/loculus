@@ -177,6 +177,40 @@ describe('SearchFullUI', () => {
         });
     });
 
+    it('sorts by the primary key as final tiebreaker so the order is stable across pages', async () => {
+        const mutateDetails = vi.fn();
+        mockUseDetails.mockReturnValue({ ...mockUseDetails(), mutate: mutateDetails });
+
+        Object.defineProperty(window, 'location', { value: { href: '', search: '?orderBy=field1&order=descending' } });
+        renderSearchFullUI();
+
+        await waitFor(() => {
+            expect(mutateDetails).toHaveBeenLastCalledWith(
+                expect.objectContaining({
+                    orderBy: [
+                        { field: 'field1', type: 'descending' },
+                        { field: 'accession', type: 'ascending' },
+                    ],
+                }),
+            );
+        });
+    });
+
+    it('does not duplicate the primary key in the order when already sorting by it', async () => {
+        const mutateDetails = vi.fn();
+        mockUseDetails.mockReturnValue({ ...mockUseDetails(), mutate: mutateDetails });
+
+        renderSearchFullUI();
+
+        await waitFor(() => {
+            expect(mutateDetails).toHaveBeenLastCalledWith(
+                expect.objectContaining({
+                    orderBy: [{ field: 'accession' }],
+                }),
+            );
+        });
+    });
+
     it('should render the form with all fields that are searchable', () => {
         renderSearchFullUI();
 
