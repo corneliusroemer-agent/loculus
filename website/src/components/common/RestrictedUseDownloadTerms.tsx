@@ -6,7 +6,7 @@ const RestrictedUseDownloadTerms: React.FC = () => {
     return (
         <>
             This sequence is only available under the Restricted Use Terms. By downloading it, you agree to follow the{' '}
-            <a href={routes.datauseTermsPage()} target='_blank' className='underline'>
+            <a href={routes.restrictedDataUseTermsPage()} target='_blank' className='underline'>
                 Restricted Use Terms
             </a>
             .
