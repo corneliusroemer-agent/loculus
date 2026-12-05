@@ -2,6 +2,7 @@ import React from 'react';
 
 import { AuthorList } from './AuthorList';
 import DataTableEntry from './DataTableEntry';
+import { InsdcDepositionModal, isInsdcDepositionField } from './InsdcDepositionModal';
 import { type DataTableData } from './getDataTableData';
 import { type TableDataEntry } from './types';
 import { type DataUseTermsHistoryEntry } from '../../types/backend';
@@ -64,6 +65,16 @@ const DataTableComponent: React.FC<Props> = ({
     );
     const hasSequenceCitations = sequenceCitations !== undefined && sequenceCitations.length > 0;
 
+    const insdcDepositionMetadata = Object.fromEntries(
+        dataTableData.table
+            .flatMap(({ rows }) => rows)
+            .filter(({ name }) => isInsdcDepositionField(name))
+            .map(({ name, value }) => [name, value]),
+    );
+    const insdcDepositionHeader = dataTableData.table.find(({ rows }) =>
+        rows.some(({ name }) => isInsdcDepositionField(name)),
+    )?.header;
+
     return (
         <div>
             {dataTableData.topmatter.sequenceDisplayName !== undefined && (
@@ -91,8 +102,13 @@ const DataTableComponent: React.FC<Props> = ({
                 >
                     {generalSections.map(({ header, rows }) => (
                         <div key={header} className='p-4 pl-0'>
-                            <div className='flex flex-row'>
+                            <div className='flex flex-row items-baseline'>
                                 <h1 className='py-2 text-lg font-semibold border-b mr-2'>{header}</h1>
+                                {header === insdcDepositionHeader && (
+                                    <span className='text-sm'>
+                                        <InsdcDepositionModal metadata={insdcDepositionMetadata} />
+                                    </span>
+                                )}
                             </div>
                             <div className='mt-4'>
                                 {rows.map((entry: TableDataEntry, index: number) => (
