@@ -27,5 +27,6 @@ uv run https://raw.githubusercontent.com/corneliusroemer-agent/loculus/sprint/te
 | `released` | as `review`, then approves every entry without errors and waits until they are visible in LAPIS (up to `--timeout` minutes, default 15); prints the released-sequences page URL |
 | `preflight` | downloads `submission-preflight/` into `./preflight-files/` and prints the submit page URL; nothing is submitted |
 | `raw-reads` | West Nile only: submits three entries with raw reads from ENA (`ERR15364089`, `SRR17262060`, `SRR33219787`, about 220 MB in total) and the matching public sequences; prints the entry URLs |
+| `pending` | submits 5 entries from `review-at-scale/` (4 clean, 1 with country `Untied States`), waits for processing and leaves them unapproved; prints the search page, where the pending-approval banner shows |
 
 `--if-unseeded` makes it safe to run after every deploy: it exits 0 with "already seeded" if testuser's `agent-preview-seed` group already has entries, and with "not ready" if the preview is down or answers 5xx.

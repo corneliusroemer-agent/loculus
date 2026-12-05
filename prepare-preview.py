@@ -13,6 +13,8 @@ scenarios
   released   same, then approve every entry without errors and wait until they are released
   preflight  download submission-preflight/ files into ./preflight-files/, print the submit page URL
   raw-reads  submit three West Nile entries with raw reads (ENA) and sequences (Pathoplexus LAPIS)
+  pending    submit 5 entries from review-at-scale/ (4 clean, 1 with an invalid country), wait for
+             processing and leave them unapproved; prints the search page that shows the pending banner
 
 <preview-name> is the subdomain, e.g. agent-preview-review-at-s (or a full host name). Backend, Keycloak and
 LAPIS are <prefix>-<preview-name>.loculus.org. Login is testuser / testuser (public preview credentials).
@@ -238,6 +240,46 @@ def scenario_review(pv, a, release=False):
     print(f"\nReleased sequences page: {pv.url(gid, 'released')}")
 
 
+def pending_files():
+    """4 clean rows and 1 row with an invalid country from review-at-scale/, so 4 can be approved and 1 has errors."""
+    meta, seqs = review_files()
+    header, *rows = meta.read_text().splitlines()
+    cols = header.split("\t")
+    rec = [dict(zip(cols, r.split("\t"))) for r in rows]
+    clean = [r for r in rec if r["geoLocCountry"] == "USA" and r["sampleCollectionDate"] == "2024-07-01"
+             and r["host"] == "Aedes aegypti" and r["depthOfCoverage"].isdigit()][:4]
+    bad = [r for r in rec if r["geoLocCountry"] == "Untied States" and r["host"] == "Aedes aegypti"
+           and r["depthOfCoverage"].isdigit()][:1]
+    pick = clean + bad
+    if len(pick) != 5:
+        raise Fail(f"review-at-scale/ has changed: found {len(clean)} clean and {len(bad)} bad rows")
+    ids = {r["id"] for r in pick}
+    d = Path("preview-seed-files") / "pending"
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "metadata.tsv").write_text("\n".join([header] + ["\t".join(r[c] for c in cols) for r in pick]) + "\n")
+    out, keep = [], False
+    for line in seqs.read_text().splitlines():
+        if line.startswith(">"):
+            keep = line[1:].split()[0] in ids
+        if keep:
+            out.append(line)
+    (d / "sequences.fasta").write_text("\n".join(out) + "\n")
+    return d / "metadata.tsv", d / "sequences.fasta"
+
+
+def scenario_pending(pv, a):
+    meta, seqs = pending_files()
+    gid = pv.ensure_group()
+    deadline = time.time() + a.timeout * 60
+    ids = pv.submit(gid, meta, seqs)
+    st, res = pv.wait_processed(gid, deadline, expected=len(ids))
+    log(f"left unapproved: {st['PROCESSED']} processed, {res['HAS_ERRORS']} with errors")
+    if res["HAS_ERRORS"] == 0:
+        log("WARNING: no entry has errors; the banner will show only the approval count")
+    print(f"\nBanner shows on: {pv.site}/{ORGANISM}/search (log in as {USER})")
+    print(f"Review page: {pv.url(gid, 'review')}")
+
+
 def scenario_preflight(pv, a):
     dest = Path("preflight-files")
     dest.mkdir(exist_ok=True)
@@ -334,7 +376,7 @@ def scenario_raw_reads(pv, a):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("scenario", choices=["review", "released", "preflight", "raw-reads"])
+    ap.add_argument("scenario", choices=["review", "released", "preflight", "raw-reads", "pending"])
     ap.add_argument("preview")
     ap.add_argument("--if-unseeded", action="store_true",
                     help="exit 0 without doing anything if already seeded or the preview is not ready")
@@ -352,7 +394,7 @@ def main():
                 return 0
         log(f"scenario {a.scenario} on {pv.name}")
         {"review": scenario_review, "released": lambda p, x: scenario_review(p, x, True),
-         "preflight": scenario_preflight, "raw-reads": scenario_raw_reads}[a.scenario](pv, a)
+         "preflight": scenario_preflight, "raw-reads": scenario_raw_reads, "pending": scenario_pending}[a.scenario](pv, a)
     except NotReady as e:
         if a.if_unseeded:
             print(f"{a.preview}: not ready ({e})")
