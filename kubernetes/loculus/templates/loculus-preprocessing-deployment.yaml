@@ -35,6 +35,31 @@ spec:
     spec:
       {{- include "possiblePriorityClassName" $ | nindent 6 }}
       {{- include "loculus.podScheduling" $ | nindent 6 }}
+      initContainers:
+        # the pipeline exits while these are down, and crash-loop back-off then delays its start
+        - name: wait-for-backend-and-keycloak
+          image: ghcr.io/loculus-project/config-processor:{{ $dockerTag }}
+          imagePullPolicy: {{ $.Values.imagePullPolicy }}
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              cpu: 100m
+              memory: 64Mi
+          command: ["python3", "-u", "-c"]
+          args:
+            - |
+              import time, urllib.request
+              for url in ["{{ $keycloakHost }}/realms/loculus", "{{ $backendHost }}/readiness"]:
+                  while True:
+                      try:
+                          urllib.request.urlopen(url, timeout=5)
+                          print("ready:", url)
+                          break
+                      except Exception as e:
+                          print("waiting for", url, "-", e)
+                          time.sleep(2)
       containers:
         - name: preprocessing-{{ $organism }}
           image: {{ $processingConfig.image}}:{{ $thisDockerTag }}
