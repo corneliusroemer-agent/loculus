@@ -15,6 +15,14 @@ export type InsdcDepositionInfo = {
     insdcAccessions: string[];
 };
 
+/** Fields the deposition pipeline writes back; `insdcAccessionFull` is suffixed with `_<segment>` for multi-segment organisms. */
+export const isInsdcDepositionField = (name: string): boolean =>
+    name === 'insdcAccessionFull' ||
+    name.startsWith('insdcAccessionFull_') ||
+    name === 'bioprojectAccession' ||
+    name === 'biosampleAccession' ||
+    name === 'insdcRawReadsAccession';
+
 const asNonEmptyString = (value: MetadataValue): string | undefined =>
     typeof value === 'string' && value.trim() !== '' ? value.trim() : undefined;
 
