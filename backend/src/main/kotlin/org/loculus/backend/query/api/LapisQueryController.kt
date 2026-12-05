@@ -13,6 +13,7 @@ import org.loculus.backend.query.cache.InfoSplice
 import org.loculus.backend.query.cache.MissCost
 import org.loculus.backend.query.cache.ResponseCache
 import org.loculus.backend.query.cache.WireCodec
+import org.loculus.backend.query.filter.And
 import org.loculus.backend.query.index.IndexLookup
 import org.loculus.backend.query.index.OrganismIndex
 import org.loculus.backend.query.index.OrganismIndexProvider
@@ -81,6 +82,7 @@ class LapisQueryController(
     private val parser: QueryRequestParser,
     private val store: QueryStore,
     private val cache: ResponseCache? = null,
+    private val seqSets: SeqSetResolver? = null,
 ) {
     private val executor = LapisQueryExecutor(store)
 
@@ -119,7 +121,7 @@ class LapisQueryController(
             params
         }
         val tStart = System.nanoTime()
-        val parsed = parser.parse(schema, endpoint, sequenceName, withFormat, !isJson)
+        val parsed = withSeqSetFilter(schema, withFormat) { parser.parse(schema, endpoint, sequenceName, it, !isJson) }
         val tParsed = System.nanoTime()
 
         val dataVersion = index.dataVersion.toString()
@@ -222,6 +224,21 @@ class LapisQueryController(
         stream(body, request, response, parsed.compression, contentEncoding, endpoint.isSequenceEndpoint, tee = null) {
             startResponse(serverTiming)
         }
+    }
+
+    /** parses [params] without `seqSet`, then restricts the filter to the SeqSet's records */
+    private fun withSeqSetFilter(
+        schema: QuerySchema,
+        params: Map<String, List<Any?>>,
+        parse: (Map<String, List<Any?>>) -> QueryRequest,
+    ): QueryRequest {
+        val key = params.keys.firstOrNull { it.equals(SeqSetFilter.PARAMETER, ignoreCase = true) }
+            ?: return parse(params)
+        val seqSet = params.getValue(key).singleOrNull()?.toString()
+            ?: throw QueryBadRequestException("${SeqSetFilter.PARAMETER} takes exactly one SeqSet")
+        val resolver = seqSets ?: throw QueryBadRequestException("SeqSets are not enabled")
+        val parsed = parse(params - key)
+        return parsed.copy(filter = And(listOf(parsed.filter, SeqSetFilter.of(schema, resolver.records(seqSet)))))
     }
 
     /** what serving a request through the cache needs */
