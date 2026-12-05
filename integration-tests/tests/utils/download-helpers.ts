@@ -34,7 +34,7 @@ export function parseFasta(text: string): Record<string, string> {
  */
 export function parseTsv(text: string): Record<string, string>[] {
     const [header, ...rows] = text
-        .split('\n')
+        .split(/\r?\n/)
         .filter((line) => line.trim().length > 0)
         .map((line) => line.split('\t'));
     return rows.map((row, i) => {
