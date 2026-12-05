@@ -5,10 +5,63 @@ import { test as base } from './browser-crash.fixture';
 export const allowConsoleError = (test: { info: () => TestInfo }, description: string) =>
     test.info().annotations.push({ type: 'allow-console-error', description });
 
+/** Permits failed responses whose URL contains `urlPart` for the rest of the test. */
+export const allowFailedResponse = (test: { info: () => TestInfo }, urlPart: string) =>
+    test.info().annotations.push({ type: 'allow-failed-response', description: urlPart });
+
+const isBackendOrLapis = (url: URL) =>
+    ['8079', '8080'].includes(url.port) || /^(backend|lapis)-/.test(url.hostname);
+
+/**
+ * A failed request is a test failure when it is a 5xx, or a 4xx from the backend or LAPIS,
+ * unless the test annotated it. The console check alone misses these in Firefox, and misses
+ * requests whose failure the page swallows. Client-side error-level reports always fail.
+ */
+function unexpectedResponseFailure(response: Response, testInfo: TestInfo): string | undefined {
+    const url = new URL(response.url());
+    const status = response.status();
+    if (url.pathname.endsWith('/admin/logs.txt') && response.request().method() === 'POST') {
+        const log = response.request().postDataJSON() as {
+            level?: string;
+            message?: string;
+        } | null;
+        const message = log?.message ?? '';
+        // Leaving the group page cuts off its per-organism statistics requests (Firefox: "Request
+        // aborted", Chromium: "Network Error"), and the page reports each one as an error.
+        const abortedOnNavigation =
+            /^Failed to fetch (sequence count|time series data) for /.test(message) &&
+            /"message":"(Request aborted|Network Error)"/.test(message);
+        const allowed =
+            abortedOnNavigation ||
+            testInfo.annotations.some(
+                ({ type, description = '' }) =>
+                    type === 'allow-console-error' && message.includes(description),
+            );
+        return log?.level === 'error' && !allowed
+            ? `client-side error report: ${message}`
+            : undefined;
+    }
+    if (status < 400 || (status < 500 && !isBackendOrLapis(url))) {
+        return undefined;
+    }
+    const consoleLine = `Failed to load resource: the server responded with a status of ${status}`;
+    const allowed = testInfo.annotations.some(
+        ({ type, description = '' }) =>
+            (type === 'allow-failed-response' && response.url().includes(description)) ||
+            (type === 'allow-console-error' && consoleLine.includes(description)),
+    );
+    return allowed ? undefined : `${status} from ${response.request().method()} ${response.url()}`;
+}
+
 export const test = base.extend({
     page: async ({ page, browserName }, use, testInfo) => {
         const failedResponses: { url: string; line: string }[] = [];
+        const unexpectedFailures: string[] = [];
         const handleResponse = (response: Response) => {
+            const failure = unexpectedResponseFailure(response, testInfo);
+            if (failure !== undefined) {
+                unexpectedFailures.push(failure);
+            }
             if (response.status() >= 400) {
                 const contentType = response.headers()['content-type'];
                 failedResponses.push({
@@ -61,5 +114,6 @@ export const test = base.extend({
         await use(page);
         page.off('console', handleConsole);
         page.off('response', handleResponse);
+        expect(unexpectedFailures, 'unexpected failed requests').toEqual([]);
     },
 });

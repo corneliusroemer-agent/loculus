@@ -56,12 +56,27 @@ export class SearchPage {
         await locator.press('Control+a');
         await locator.pressSequentially(option);
 
-        await this.page.waitForTimeout(500);
-
-        await this.page.getByRole('option').first().click({ timeout: 15000 });
+        // Wait for the list to be filtered to the typed text rather than for a fixed time.
+        await this.page
+            .getByRole('option')
+            .filter({ hasText: option })
+            .first()
+            .click({ timeout: 15000 });
 
         await this.page.keyboard.press('Escape');
-        await this.page.waitForTimeout(200);
+        await this.waitForResultsSettled();
+    }
+
+    /**
+     * Waits until the result table is neither loading for the first time nor showing previous
+     * results while a new query is in flight (SearchFullUI dims it with these classes).
+     */
+    async waitForResultsSettled() {
+        await expect(
+            this.page.locator(
+                'div.pointer-events-none.opacity-50, div.pointer-events-none.cursor-wait',
+            ),
+        ).toHaveCount(0, { timeout: 30_000 });
     }
 
     async select(fieldLabel: string, option: string) {
@@ -98,7 +113,18 @@ export class SearchPage {
         const field = this.page.getByRole('textbox', { name: fieldLabel, exact });
         await field.fill(value);
         await field.press('Enter');
-        await this.page.waitForTimeout(900); // how can we better ensure that the filter is applied?
+        // The filter is applied once it is in the URL and the query for it has finished.
+        // Multi-line fields keep the newline that Enter typed, hence `includes`.
+        await expect
+            .poll(
+                () =>
+                    [...new URL(this.page.url()).searchParams.values()].some((param) =>
+                        param.includes(value),
+                    ),
+                { message: `Expected the URL to carry the filter value '${value}'` },
+            )
+            .toBe(true);
+        await this.waitForResultsSettled();
     }
 
     async enterMutation(mutation: string) {

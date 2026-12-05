@@ -3,7 +3,7 @@ import { test as setup } from './fixtures/console-warnings.fixture';
 import { AuthPage } from './pages/auth.page';
 import { GroupPage } from './pages/group.page';
 import { readonlyGroup } from './utils/testGroup';
-import { SingleSequenceSubmissionPage } from './pages/submission.page';
+import { BulkSubmissionPage } from './pages/submission.page';
 import { SearchPage } from './pages/search.page';
 import { readonlyUser } from './fixtures/user.fixture';
 import { reloadAndPoll } from './utils/reload-helpers';
@@ -29,7 +29,6 @@ setup('Initialize some ebola sequences as base data', async ({ page }) => {
         return; // Data exists, so we're done.
     }
 
-    const submissionPage = new SingleSequenceSubmissionPage(page);
     const mainSequence =
         'nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn' +
         'ATGGATAAACGGGTGAGAGGTTCATGGGCCCTGGGAGGACAATCTGAAGTTGATCTTGACTACCACAAAA' +
@@ -67,20 +66,12 @@ setup('Initialize some ebola sequences as base data', async ({ page }) => {
         },
     ];
 
-    for (const seq of sequences) {
-        const reviewPage = await submissionPage.completeSubmission(
-            {
-                ...seq,
-                groupId: groupId.toString(),
-            },
-            {
-                fastaHeader: mainSequence,
-            },
-        );
-
-        await reviewPage.waitForZeroProcessing();
-        await reviewPage.releaseAndGoToReleasedSequences();
-    }
+    const reviewPage = await new BulkSubmissionPage(page).submitEntries(
+        groupId,
+        sequences.map((seq) => ({ ...seq, sequence: mainSequence })),
+    );
+    await reviewPage.waitForZeroProcessing();
+    await reviewPage.releaseAndGoToReleasedSequences();
 
     // Reloading is required as the page does not automatically update with new data
     await reloadAndPoll(page, () => page.getByRole('link', { name: /LOC_/ }).count(), {
