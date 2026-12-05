@@ -48,6 +48,13 @@ from .submission_types import (
 logger = logging.getLogger(__name__)
 
 
+def _all_match(patterns: list[str], values: list[str | None]) -> bool:
+    return all(
+        value and re.match(pattern, value.strip(), re.IGNORECASE)
+        for pattern, value in zip(patterns, values, strict=True)
+    )
+
+
 def get_sample_attributes(
     metadata_mapping: dict[str, MetadataMapping], sample_metadata: dict[str, str]
 ) -> list[SampleAttribute]:
@@ -63,22 +70,27 @@ def get_sample_attributes(
             function = mapping.function
             args = mapping.args or []
             match function:
-                case "match":  # Regex match each value against respective arg (as regex)
-                    if len(mapping.loculus_fields) != len(args):
+                case "match":
+                    # "true" if every value matches its regex in args, "false" if every
+                    # value matches its regex in false_args, otherwise no attribute
+                    false_args = mapping.false_args or []
+                    if len(mapping.loculus_fields) != len(args) or (
+                        false_args and len(false_args) != len(args)
+                    ):
                         logger.error(
-                            f"Function {function} for field {field_name} expects {len(args)} "
-                            f"arguments, but got {len(mapping.loculus_fields)} values: "
-                            f"{loculus_metadata_field_values}. "
+                            f"Function {function} for field {field_name} expects one regex per "
+                            f"field in args and false_args, but got fields "
+                            f"{mapping.loculus_fields}, args {args}, false_args {false_args}. "
                             "Will not be added to sample attributes."
                         )
                         continue
-                    if all(
-                        value is not None and re.match(pattern, value, re.IGNORECASE)
-                        for pattern, value in zip(args, loculus_metadata_field_values, strict=True)
-                    ):
+                    values = list(loculus_metadata_field_values)
+                    if false_args and _all_match(false_args, values):
+                        value = "false"
+                    elif _all_match(args, values):
                         value = "true"
                     else:
-                        value = "false"
+                        value = ""
                 case "deduplicate":
                     # Split using ';', strip whitespace, deduplicate, and re-join using '; '
                     unique_values = dict.fromkeys(
