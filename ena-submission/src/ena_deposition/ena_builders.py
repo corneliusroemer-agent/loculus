@@ -253,12 +253,21 @@ def get_authors(authors: str) -> str | None:
     return formatted_authors
 
 
-def get_country(metadata: dict[str, str]) -> str:
-    country = metadata.get(DEFAULT_EMBL_PROPERTY_FIELDS.country_property, "Unknown")
+# INSDC/ENA vocabulary for a missing value (ERC000033 accepts it for the country field)
+MISSING_COUNTRY_PLACEHOLDER = "missing"
+
+
+def get_country(metadata: dict[str, Any]) -> str:
+    """Value for /geo_loc_name. A null, empty or absent country gives the placeholder alone."""
+    country = metadata.get(DEFAULT_EMBL_PROPERTY_FIELDS.country_property)
+    if country is None or not str(country).strip():
+        return MISSING_COUNTRY_PLACEHOLDER
     admin = ", ".join(
-        filter(None, map(metadata.get, DEFAULT_EMBL_PROPERTY_FIELDS.admin_level_properties))
+        str(value)
+        for value in map(metadata.get, DEFAULT_EMBL_PROPERTY_FIELDS.admin_level_properties)
+        if value is not None and str(value).strip()
     )
-    return f"{country}: {admin}" if admin else country
+    return f"{country}: {admin}" if admin else str(country)
 
 
 def create_flatfile(

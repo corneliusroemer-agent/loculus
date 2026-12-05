@@ -31,6 +31,7 @@ from ena_deposition.ena_builders import (
     create_flatfile,
     create_manifest,
     dataclass_to_xml,
+    get_country,
     get_sample_xml,
     manifest_fields_diff,
     reformat_authors_from_loculus_to_embl_style,
@@ -317,6 +318,24 @@ class AssemblyCreationTests(unittest.TestCase):
         )
         desired_result_hyphenated = "Smith J.-D., Roe J.-M., Parker A.-M.B.;"
         self.assertEqual(result_hyphenated, desired_result_hyphenated)
+
+    def test_flatfile_with_null_country_uses_placeholder(self):
+        config = mock_config()
+        metadata = {
+            "accession": "LOC_TEST002",
+            "version": "1",
+            "authors": "Smith, John",
+            "sampleCollectionDate": "2024-01-01",
+            "geoLocCountry": None,
+            "geoLocAdmin1": "Ontario",
+        }
+        flatfile_path = create_flatfile(
+            config, metadata, mock_organism(), {"main": "ATCGATCGATCG"}, dir=self.tmp_dir
+        )
+        with gzip.open(flatfile_path, "rt", encoding="utf-8") as f:
+            content = f.read()
+        self.assertIn('/geo_loc_name="missing"', content)
+        self.assertNotIn("None", content)
 
     def test_flatfile_with_apostrophe_in_authors(self):
         """Test that flatfile generation handles apostrophes correctly"""
@@ -783,6 +802,27 @@ class GetPlatformAndInstrumentTests(unittest.TestCase):
 
         self.assertIsNone(platform)
         self.assertEqual(instrument, Instrument.Illumina_MiSeq)
+
+
+class GetCountryTests(unittest.TestCase):
+    def test_normal_country_unchanged(self):
+        assert get_country({"geoLocCountry": "Switzerland"}) == "Switzerland"
+        metadata = {"geoLocCountry": "Canada", "geoLocAdmin1": "Ontario", "geoLocCity": "Toronto"}
+        assert get_country(metadata) == "Canada: Ontario, Toronto"
+
+    def test_null_country_with_admin1(self):
+        assert get_country({"geoLocCountry": None, "geoLocAdmin1": "Ontario"}) == "missing"
+
+    def test_null_country_without_admin1(self):
+        assert get_country({"geoLocCountry": None, "geoLocAdmin1": None}) == "missing"
+
+    def test_empty_or_absent_country(self):
+        assert get_country({"geoLocCountry": ""}) == "missing"
+        assert get_country({"geoLocCountry": "  ", "geoLocAdmin1": "Ontario"}) == "missing"
+        assert get_country({}) == "missing"
+
+    def test_non_string_admin_part_is_stringified(self):
+        assert get_country({"geoLocCountry": "Canada", "geoLocAdmin1": 5}) == "Canada: 5"
 
 
 class RawReadsManifestTests(unittest.TestCase):
