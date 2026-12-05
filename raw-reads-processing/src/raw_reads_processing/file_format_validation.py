@@ -42,6 +42,9 @@ EXTENSIONS_BY_FORMAT = {
 }
 
 UNCOMPRESSED_FASTQ_EXTENSIONS = (".fastq", ".fq")
+_OTHER_COMPRESSION_RE = re.compile(
+    r"\.(fastq|fq)\.(zst|bz2|xz|zip|lz4|7z)$", re.IGNORECASE
+)
 
 ACCEPTED_FORMATS = [FileFormat.FASTQ, FileFormat.BAM]
 
@@ -150,7 +153,9 @@ def validate_file_extensions(
                 message=(
                     "Raw reads must be gzip-compressed. Please compress "
                     f"{', '.join(uncompressed)} with gzip and upload as "
-                    f"{_accepted_extensions([FileFormat.FASTQ])}."
+                    f"{_accepted_extensions([FileFormat.FASTQ])}. "
+                    "If a file is already gzip-compressed, only add .gz to its name "
+                    f"(for example {uncompressed[0]}.gz)."
                 ),
             )
         )
@@ -171,14 +176,33 @@ def validate_file_extensions(
         raise InvalidSubmission(
             error=Annotation(
                 fileNames=file_names,
-                message=(
-                    "File is not in accepted format. Accepted file extensions: "
-                    f"{_accepted_extensions(accepted_formats)}. "
-                    f"{PAIRED_END_SUBMISSION_HINT}"
-                ),
+                message=_unaccepted_format_message(file_names, accepted_formats),
             )
         )
     return file_format
+
+
+def _unaccepted_format_message(
+    file_names: list[FileName], accepted_formats: list[FileFormat]
+) -> str:
+    accepted = _accepted_extensions(accepted_formats)
+    other_compression = [
+        file_name
+        for file_name in file_names
+        if _OTHER_COMPRESSION_RE.search(file_name)
+        and FileFormat.FASTQ in accepted_formats
+    ]
+    if other_compression:
+        return (
+            f"{', '.join(other_compression)}: raw reads must be compressed with gzip; "
+            "other compression formats (such as zstd, bzip2 or zip) are not accepted. "
+            f"Please decompress and compress again with gzip. Accepted file extensions: "
+            f"{accepted}."
+        )
+    return (
+        f"{', '.join(file_names)}: file is not in accepted format. "
+        f"Accepted file extensions: {accepted}. {PAIRED_END_SUBMISSION_HINT}"
+    )
 
 
 def validate_file_numbers(file_format: FileFormat, file_names: list[FileName]) -> None:
@@ -269,41 +293,55 @@ def validate_compression(
     if file_format != FileFormat.FASTQ:
         return
 
+    problems: list[tuple[FileName, str]] = []
     for file_name, path in file_name_to_path.items():
-        if not _is_gzip(path):
-            raise InvalidSubmission(
-                error=Annotation(
-                    fileNames=[file_name],
-                    message=(
-                        f"File '{file_name}' is named as gzip-compressed but its contents "
-                        "are not gzip-compressed. Please gzip-compress it before uploading."
-                    ),
-                )
+        problem = _fastq_compression_problem(file_name, path)
+        if problem is not None:
+            problems.append((file_name, problem))
+    if problems:
+        raise InvalidSubmission(
+            error=Annotation(
+                fileNames=[file_name for file_name, _ in problems],
+                message=" ".join(message for _, message in problems),
             )
-        try:
-            with gzip.open(path, "rb") as f:
-                inner_is_gzip = f.read(2) == GZIP_MAGIC
-        # Only these three mean the submitter's file is bad; anything else (a missing
-        # temp file, a disk error) is ours and must not be blamed on them.
-        except (gzip.BadGzipFile, EOFError, zlib.error) as error:
-            logger.exception("Could not decompress '%s'", file_name)
-            reason = DECOMPRESSION_ERRORS.get(type(error), "could not be decompressed.")
-            raise InvalidSubmission(
-                error=Annotation(
-                    fileNames=[file_name],
-                    message=f"File '{file_name}' {reason} {FALSE_POSITIVE_HINT}",
-                )
-            ) from error
-        if inner_is_gzip:
-            raise InvalidSubmission(
-                error=Annotation(
-                    fileNames=[file_name],
-                    message=(
-                        f"File '{file_name}' is gzip-compressed more than once. "
-                        "Please compress it exactly once."
-                    ),
-                )
-            )
+        )
+
+
+def _starts_like_fastq(path: Path) -> bool:
+    with path.open("rb") as f:
+        return f.read(1) == b"@"
+
+
+def _fastq_compression_problem(file_name: FileName, path: Path) -> str | None:
+    """Describe what is wrong with a .fastq.gz file's compression, or None."""
+    if not _is_gzip(path):
+        hint = (
+            " It looks like an uncompressed FASTQ file: remove .gz from its name "
+            "and compress it with gzip, which adds .gz again."
+            if _starts_like_fastq(path)
+            else ""
+        )
+        return (
+            f"File '{file_name}' is named as gzip-compressed but its contents "
+            f"are not gzip-compressed. Please gzip-compress it before uploading.{hint}"
+        )
+    try:
+        with gzip.open(path, "rb") as f:
+            inner_is_gzip = f.read(2) == GZIP_MAGIC
+    # Only these three mean the submitter's file is bad; anything else (a missing
+    # temp file, a disk error) is ours and must not be blamed on them.
+    except (gzip.BadGzipFile, EOFError, zlib.error) as error:
+        logger.exception("Could not decompress '%s'", file_name)
+        reason = DECOMPRESSION_ERRORS.get(type(error), "could not be decompressed.")
+        return f"File '{file_name}' {reason} {FALSE_POSITIVE_HINT}"
+    if inner_is_gzip:
+        return (
+            f"File '{file_name}' is gzip-compressed more than once: decompressing it "
+            "gives another gzip file. Please remove the extra layer and upload it again; "
+            f"on macOS or Linux, 'mv {file_name} {file_name}.gz && gunzip {file_name}.gz' "
+            "leaves a correctly compressed file with the same name."
+        )
+    return None
 
 
 def validate_with_readtools(

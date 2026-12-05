@@ -297,3 +297,39 @@ def test_median_read_length_reports_a_truncated_gzip_as_a_submission_error(tmp_p
         deacon_module.median_read_length(reads, "reads.fastq.gz")
     assert "truncated" in exc_info.value.error.message
     assert FALSE_POSITIVE_HINT in exc_info.value.error.message
+
+
+def _summary(seqs_out_proportion: float, bp_out: int) -> DeaconSummary:
+    return DeaconSummary(
+        time=1.0,
+        seqs_in=1000,
+        seqs_out=int(seqs_out_proportion * 1000),
+        seqs_out_proportion=seqs_out_proportion,
+        bp_in=150000,
+        bp_out=bp_out,
+        bp_out_proportion=bp_out / 150000,
+    )
+
+
+def test_deacon_message_has_no_limits_by_default():
+    message = deacon_module.deacon_message(_summary(0.5, 5000), _config())
+    assert "Files are rejected when" not in message
+
+
+@pytest.mark.parametrize(
+    ("share", "bp", "exceeded"),
+    [
+        (0.5, 500, "the 5% read limit."),
+        (0.01, 5000, "the 1,000 base-pair limit."),
+        (0.5, 5000, "the 5% read limit and the 1,000 base-pair limit."),
+    ],
+)
+def test_deacon_message_states_limits_and_which_was_exceeded(share, bp, exceeded):
+    config = _config().model_copy(update={"host_read_limits_in_message": True})
+    message = deacon_module.deacon_message(_summary(share, bp), config)
+    assert (
+        "Files are rejected when more than 5% of reads or more than 1,000 base pairs "
+        f"are classified as human; this sample exceeds {exceeded} "
+        "The base-pair limit applies however large the run is"
+    ) in message
+    assert message.endswith(deacon_module.DEACON_ERROR_PROMPT)

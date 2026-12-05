@@ -270,7 +270,51 @@ def test_double_gzipped_file_is_rejected(tmp_path):
     path = _gz(tmp_path, "stored", inner)
     with pytest.raises(InvalidSubmission) as exc_info:
         validate_compression({"reads.fastq.gz": path}, FileFormat.FASTQ)
-    assert "more than once" in exc_info.value.error.message
+    assert exc_info.value.error.message == (
+        "File 'reads.fastq.gz' is gzip-compressed more than once: decompressing it "
+        "gives another gzip file. Please remove the extra layer and upload it again; "
+        "on macOS or Linux, 'mv reads.fastq.gz reads.fastq.gz.gz && gunzip "
+        "reads.fastq.gz.gz' leaves a correctly compressed file with the same name."
+    )
+
+
+def test_suggested_fix_for_double_gzip_gives_a_single_gzip_file(tmp_path):
+    double = tmp_path / "reads.fastq.gz"
+    double.write_bytes(gzip.compress(gzip.compress(VALID_SINGLE_END.encode())))
+    double.rename(tmp_path / "reads.fastq.gz.gz")
+    subprocess.run(["gunzip", "reads.fastq.gz.gz"], cwd=tmp_path, check=True)
+    assert validate_compression({"reads.fastq.gz": double}, FileFormat.FASTQ) is None
+
+
+def test_every_badly_compressed_file_is_named(tmp_path):
+    double = _gz(tmp_path, "r1", gzip.compress(VALID_R1.encode()))
+    plain = tmp_path / "r2"
+    plain.write_text(VALID_SINGLE_END)
+    with pytest.raises(InvalidSubmission) as exc_info:
+        validate_compression(
+            {"reads_R1.fastq.gz": double, "reads_R2.fastq.gz": plain},
+            FileFormat.FASTQ,
+        )
+    error = exc_info.value.error
+    assert error.fileNames == ["reads_R1.fastq.gz", "reads_R2.fastq.gz"]
+    assert "'reads_R1.fastq.gz' is gzip-compressed more than once" in error.message
+    assert "'reads_R2.fastq.gz' is named as gzip-compressed" in error.message
+
+
+def test_plain_fastq_named_gz_gets_rename_hint(tmp_path):
+    path = tmp_path / "stored"
+    path.write_text(VALID_SINGLE_END)
+    with pytest.raises(InvalidSubmission) as exc_info:
+        validate_compression({"reads.fastq.gz": path}, FileFormat.FASTQ)
+    assert "looks like an uncompressed FASTQ file" in exc_info.value.error.message
+
+
+def test_non_fastq_named_gz_gets_no_rename_hint(tmp_path):
+    path = tmp_path / "stored"
+    path.write_text("not a fastq")
+    with pytest.raises(InvalidSubmission) as exc_info:
+        validate_compression({"reads.fastq.gz": path}, FileFormat.FASTQ)
+    assert "looks like" not in exc_info.value.error.message
 
 
 def test_truncated_gzip_is_reported_as_invalid_submission(tmp_path):
@@ -504,6 +548,9 @@ def test_uncompressed_fastq_is_rejected(file_name):
         validate_file_extensions([file_name])
     assert "must be gzip-compressed" in exc_info.value.error.message
     assert ".fastq.gz, .fq.gz" in exc_info.value.error.message
+    assert f"only add .gz to its name (for example {file_name}.gz)" in (
+        exc_info.value.error.message
+    )
     assert exc_info.value.error.fileNames == [file_name]
 
 
@@ -518,13 +565,15 @@ def test_uncompressed_fastq_is_reported_even_when_mixed_with_a_valid_file():
 def test_other_compression_formats_are_rejected(file_name):
     with pytest.raises(InvalidSubmission) as exc_info:
         validate_file_extensions([file_name])
-    assert "File is not in accepted format" in exc_info.value.error.message
+    message = exc_info.value.error.message
+    assert message.startswith(f"{file_name}: raw reads must be compressed with gzip")
+    assert "Please decompress and compress again with gzip" in message
 
 
 def test_unsupported_extension_is_rejected():
     with pytest.raises(InvalidSubmission) as exc_info:
         validate_file_extensions(["file.txt"])
-    assert "File is not in accepted format" in exc_info.value.error.message
+    assert "file.txt: file is not in accepted format" in exc_info.value.error.message
     assert "Accepted file extensions: .fastq.gz, .fq.gz" in exc_info.value.error.message
 
 

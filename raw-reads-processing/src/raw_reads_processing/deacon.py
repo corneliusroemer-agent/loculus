@@ -262,13 +262,35 @@ def deacon_message(deacon_summary: DeaconSummary, config: Config) -> str:
         f"({_percent(deacon_summary.seqs_out_proportion)}) "
         f"and {deacon_summary.bp_out:,} base pairs. "
     )
+    limits = (
+        _limits_sentence(deacon_summary, config)
+        if config.host_read_limits_in_message
+        else ""
+    )
     prompt = DEACON_ERROR_PROMPT
     docs = (
         f" See {config.host_read_removal_docs_url} for how to remove host reads."
         if config.host_read_removal_docs_url
         else ""
     )
-    return intro + details + prompt + docs
+    return intro + details + limits + prompt + docs
+
+
+def _limits_sentence(deacon_summary: DeaconSummary, config: Config) -> str:
+    max_share = cast(float, config.deacon_max_host_reads_proportion)
+    max_bp = cast(int, config.deacon_max_host_bp)
+    exceeded = []
+    if deacon_summary.seqs_out_proportion > max_share:
+        exceeded.append(f"the {max_share * 100:g}% read limit")
+    if deacon_summary.bp_out > max_bp:
+        exceeded.append(f"the {max_bp:,} base-pair limit")
+    return (
+        f"Files are rejected when more than {max_share * 100:g}% of reads or more than "
+        f"{max_bp:,} base pairs are classified as human; this sample exceeds "
+        f"{' and '.join(exceeded) or 'a limit'}. The base-pair limit applies however "
+        "large the run is, so that a small share of a large run cannot add up to "
+        "a large amount of human sequence. "
+    )
 
 
 def log_deacon_summary(deacon_summary: DeaconSummary, config: Config) -> None:

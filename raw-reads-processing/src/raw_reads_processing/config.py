@@ -17,6 +17,8 @@ class Config(BaseModel):
     deacon_max_host_reads_proportion: float
     deacon_max_host_bp: int  # maximum number of host base pairs allowed in a sample before it is flagged as contaminated
     host_read_removal_docs_url: str | None = None
+    # Add the configured limits, and which one the sample exceeded, to the rejection message
+    host_read_limits_in_message: bool = False
 
     # deacon parameters
     deacon_a: int = (
