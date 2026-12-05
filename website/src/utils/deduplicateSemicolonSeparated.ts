@@ -1,6 +1,6 @@
 /**
- * Splits a semicolon-separated string, removes duplicate entries (after trimming),
- * and rejoins them with '; '.
+ * Splits a semicolon-separated string, removes duplicate entries (after trimming,
+ * ignoring case), and rejoins them with '; '.
  */
 export function deduplicateSemicolonSeparated(value: string | null | undefined): string {
     if (value == null) return '';
@@ -8,6 +8,9 @@ export function deduplicateSemicolonSeparated(value: string | null | undefined):
         .split(';')
         .map((s) => s.trim())
         .filter((s) => s.length > 0);
-    const unique = [...new Set(parts)];
-    return unique.join('; ');
+    const byKey = new Map<string, string>();
+    for (const part of parts) {
+        byKey.set(part.toLowerCase(), part);
+    }
+    return [...byKey.values()].join('; ');
 }

@@ -36,4 +36,10 @@ describe('deduplicateSemicolonSeparated', () => {
     test('should preserve order of first occurrences', () => {
         expect(deduplicateSemicolonSeparated('C; A; B; A; C')).toBe('C; A; B');
     });
+
+    test('should treat entries that differ only in case as duplicates', () => {
+        expect(deduplicateSemicolonSeparated('University A; university a; University B')).toBe(
+            'University A; University B',
+        );
+    });
 });
