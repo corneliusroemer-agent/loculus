@@ -184,11 +184,103 @@ metadata_mapping:
     loculus_fields: [subtype]
   'passage number':
     loculus_fields: [passageNumber]
+  'presampling activity':
+    loculus_fields: [presamplingActivity]
+    strip_ontology_ids: true
+  'passage method':
+    loculus_fields: [passageMethod]
+  'outbreak':
+    loculus_fields: [outbreak]
   # --- custom attributes: Loculus field name in lower-case words, value verbatim ---
   'authors':
     loculus_fields: [authors]
+  'author affiliations':
+    loculus_fields: [authorAffiliations]
+    function: deduplicate
   'GISAID accession':
     loculus_fields: [gisaidIsolateId]
+  'culture id':
+    loculus_fields: [cultureId]
+  'food product':
+    loculus_fields: [foodProduct]
+  'food product properties':
+    loculus_fields: [foodProductProperties]
+  'specimen processing':
+    loculus_fields: [specimenProcessing]
+  'specimen processing details':
+    loculus_fields: [specimenProcessingDetails]
+  'experimental specimen role type':
+    loculus_fields: [experimentalSpecimenRoleType]
+  'host age bin':
+    loculus_fields: [hostAgeBin]
+  'host origin country':
+    loculus_fields: [hostOriginCountry]
+  'host role':
+    loculus_fields: [hostRole]
+  'host vaccination status':
+    loculus_fields: [hostVaccinationStatus]
+  'travel history':
+    loculus_fields: [travelHistory]
+  'exposure details':
+    loculus_fields: [exposureDetails]
+  'previous infection disease':
+    loculus_fields: [previousInfectionDisease]
+  'previous infection organism':
+    loculus_fields: [previousInfectionOrganism]
+  'is lab host':
+    loculus_fields: [isLabHost]
+  'sequencing date':
+    loculus_fields: [sequencingDate]
+  'amplicon pcr primer scheme':
+    loculus_fields: [ampliconPcrPrimerScheme]
+  'amplicon size':
+    loculus_fields: [ampliconSize]
+  'sequencing instrument':
+    loculus_fields: [sequencingInstrument]
+  'sequencing protocol':
+    loculus_fields: [sequencingProtocol]
+  'raw sequence data processing method':
+    loculus_fields: [rawSequenceDataProcessingMethod]
+  'dehosting method':
+    loculus_fields: [dehostingMethod]
+  'assembly reference genome accession':
+    loculus_fields: [assemblyReferenceGenomeAccession]
+  'consensus sequence software name':
+    loculus_fields: [consensusSequenceSoftwareName]
+  'consensus sequence software version':
+    loculus_fields: [consensusSequenceSoftwareVersion]
+  'depth of coverage':
+    loculus_fields: [depthOfCoverage]
+  'breadth of coverage':
+    loculus_fields: [breadthOfCoverage]
+  'quality control method name':
+    loculus_fields: [qualityControlMethodName]
+  'quality control method version':
+    loculus_fields: [qualityControlMethodVersion]
+  'quality control determination':
+    loculus_fields: [qualityControlDetermination]
+  'quality control issues':
+    loculus_fields: [qualityControlIssues]
+  'quality control details':
+    loculus_fields: [qualityControlDetails]
+  'diagnostic measurement method':
+    loculus_fields: [diagnosticMeasurementMethod]
+  'diagnostic target presence':
+    loculus_fields: [diagnosticTargetPresence]
+  'diagnostic target gene name':
+    loculus_fields: [diagnosticTargetGeneName]
+  'diagnostic measurement value':
+    loculus_fields: [diagnosticMeasurementValue]
+  'diagnostic measurement unit':
+    loculus_fields: [diagnosticMeasurementUnit]
+  'lineage':
+    loculus_fields: [lineage]
+  'clade':
+    loculus_fields: [clade]
+  'outbreak lineage':
+    loculus_fields: [outbreakLineage]
+  'comment':
+    loculus_fields: [comment]
 db_username: postgres
 db_password: unsecure
 db_url: "jdbc:postgresql://127.0.0.1:5432/loculus"

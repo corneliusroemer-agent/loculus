@@ -77,8 +77,24 @@
                                 <VALUE>Umair, Muhammad; Haider, Syed-Ashfaq; Jamal, Z.; Ammar, M.; Hakim, R.; Ali, Q.; Salman, M.</VALUE>
                         </SAMPLE_ATTRIBUTE>
                         <SAMPLE_ATTRIBUTE>
+                                <TAG>author affiliations</TAG>
+                                <VALUE>National Institute of Health, Department of Virology</VALUE>
+                        </SAMPLE_ATTRIBUTE>
+                        <SAMPLE_ATTRIBUTE>
                                 <TAG>GISAID accession</TAG>
                                 <VALUE>EPI_ISL_12345</VALUE>
+                        </SAMPLE_ATTRIBUTE>
+                        <SAMPLE_ATTRIBUTE>
+                                <TAG>sequencing instrument</TAG>
+                                <VALUE>Illumina</VALUE>
+                        </SAMPLE_ATTRIBUTE>
+                        <SAMPLE_ATTRIBUTE>
+                                <TAG>consensus sequence software name</TAG>
+                                <VALUE>Ivar</VALUE>
+                        </SAMPLE_ATTRIBUTE>
+                        <SAMPLE_ATTRIBUTE>
+                                <TAG>lineage</TAG>
+                                <VALUE>IV.1</VALUE>
                         </SAMPLE_ATTRIBUTE>
                         <SAMPLE_ATTRIBUTE>
                                 <TAG>ENA-CHECKLIST</TAG>

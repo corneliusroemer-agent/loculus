@@ -139,3 +139,31 @@ def test_sample_attributes_xml_has_units_and_escapes_special_characters():
     assert by_tag["geographic location (latitude)"]["UNITS"] == "DD"
     assert by_tag["authors"]["VALUE"] == "AT&T <b>\"quoted\"</b> 'x'"
     assert "UNITS" not in by_tag["authors"]
+
+
+def test_custom_attributes_keep_the_loculus_value_verbatim():
+    attrs = attributes_by_tag(
+        {
+            "hostRole": "Patient [OMRSE:00000030]",
+            "lineage": "IIb B.1",
+            "comment": "free text, with [brackets]",
+            "authorAffiliations": "Lab A; Lab A; Lab B",
+        }
+    )
+    assert attrs["host role"].value == "Patient [OMRSE:00000030]"
+    assert attrs["lineage"].value == "IIb B.1"
+    assert attrs["comment"].value == "free text, with [brackets]"
+    assert attrs["author affiliations"].value == "Lab A; Lab B"
+
+
+def test_ncbi_named_attributes_among_the_formerly_custom_ones():
+    attrs = attributes_by_tag(
+        {
+            "presamplingActivity": "Antimicrobial pre-treatment [GENEPIO:0100537]",
+            "passageMethod": "Enzymatic Detachment",
+            "outbreak": "Outbreak 2024",
+        }
+    )
+    assert attrs["presampling activity"].value == "Antimicrobial pre-treatment"
+    assert attrs["passage method"].value == "Enzymatic Detachment"
+    assert attrs["outbreak"].value == "Outbreak 2024"
