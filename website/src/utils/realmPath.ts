@@ -1,1 +1,2 @@
-export const realmPath = '/realms/loculus'; // TODO: #1339 Move realm path to config
+// The realm name is intentionally hardcoded (decided in loculus#1339, closed as not planned).
+export const realmPath = '/realms/loculus';
