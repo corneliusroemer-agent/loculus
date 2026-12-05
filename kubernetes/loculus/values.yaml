@@ -108,12 +108,6 @@ queryEngine:
   runLapisAlongside: true
   # organism keys that get LAPIS/SILO alongside the engine; empty: every enabled organism
   lapisAlongsideOrganisms: []
-  # cache of rendered query responses: a heap tier and a disk tier on an emptyDir (Spring DataSize, "0" = off)
-  responseCache:
-    memorySize: "64MB"
-    diskSize: "0"
-    # the emptyDir's limit: diskSize plus room for 2 responses being written (2 x diskSize / 8), plus margin
-    diskSizeLimit: "1Gi"
 lineageSystemDefinitions:
   sarsCoV2Pango:
     1: https://raw.githubusercontent.com/loculus-project/loculus/959adcd0df634734f321461b1c5536c5df2ddc9d/preprocessing/lineages/sars-cov-2/pango_lineages.yaml

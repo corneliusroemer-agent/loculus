@@ -2,7 +2,6 @@ package org.loculus.backend.query.api
 
 import com.fasterxml.jackson.core.JsonProcessingException
 import com.fasterxml.jackson.databind.ObjectMapper
-import org.loculus.backend.query.cache.WireCodec
 import org.loculus.backend.query.request.Endpoint
 import org.loculus.backend.query.request.QueryBadRequestException
 import java.io.InputStream
@@ -97,7 +96,7 @@ object LapisParams {
         }.toSet()
         return when {
             "zstd" in accepted -> "zstd"
-            "br" in accepted && WireCodec.brotliAvailable -> "br"
+            "br" in accepted && ResponseCompression.brotliAvailable -> "br"
             "gzip" in accepted -> "gzip"
             else -> null
         }

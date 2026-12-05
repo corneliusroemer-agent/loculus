@@ -1,7 +1,6 @@
 package org.loculus.backend.query.api
 
 import com.fasterxml.jackson.databind.ObjectMapper
-import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import io.mockk.every
 import io.mockk.mockk
 import org.jetbrains.exposed.v1.jdbc.transactions.TransactionManager
@@ -10,8 +9,6 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable
 import org.loculus.backend.controller.EndpointTest
 import org.loculus.backend.query.QuerySchemaRegistry
-import org.loculus.backend.query.cache.ResponseCache
-import org.loculus.backend.query.cache.ResponseCacheProperties
 import org.loculus.backend.query.index.InMemoryOrganismIndex
 import org.loculus.backend.query.index.OrganismIndex
 import org.loculus.backend.query.index.OrganismIndexProvider
@@ -25,15 +22,14 @@ import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.asyncDispatch
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.setup.MockMvcBuilders
-import org.springframework.util.unit.DataSize
 import java.io.File
 import java.sql.Connection
 import kotlin.random.Random
 
 /**
  * Replays a website-like mix of LAPIS GET requests against the real controller, Postgres store (Testcontainers) and
- * an index over [SyntheticData], once without the response cache and once per cache size, and reports latency and
- * hit ratio per request kind. In-process (MockMvc): no network, no website cache in front.
+ * an index over [SyntheticData], and reports latency per request kind (the response cache was removed; see the
+ * hit-ratio column of earlier runs). In-process (MockMvc): no network, no website cache in front.
  *
  *   QUERY_CACHE_BENCHMARK=1 TEST_MAX_HEAP=4g [CACHE_BENCHMARK_ENTRIES=200000] [CACHE_BENCHMARK_REQUESTS=4000] \
  *   [CACHE_BENCHMARK_OUT=results.tsv] ./gradlew test --tests '*CacheReplayBenchmark'
@@ -143,7 +139,7 @@ class CacheReplayBenchmark(
         }
     }
 
-    private fun mockMvc(index: OrganismIndex, cache: ResponseCache?): MockMvc {
+    private fun mockMvc(index: OrganismIndex): MockMvc {
         val schemas = mockk<QuerySchemaRegistry>()
         every { schemas.get(any()) } returns null
         every { schemas.get(ORGANISM) } returns data.schema
@@ -151,7 +147,7 @@ class CacheReplayBenchmark(
             override fun get(organism: String): OrganismIndex = index
         }
         return MockMvcBuilders.standaloneSetup(
-            LapisQueryController(schemas, provider, DefaultQueryRequestParser(), store, cache),
+            LapisQueryController(schemas, provider, DefaultQueryRequestParser(), store),
         )
             .setControllerAdvice(LapisExceptionHandler(schemas))
             .build()
@@ -208,15 +204,7 @@ class CacheReplayBenchmark(
         println("bench loaded $entries entries in %.0f ms".format((System.nanoTime() - loadStart) / 1e6))
         val requests = mix(seed = 1)
         val out = StringBuilder("config\tkind\trequests\thit_pct\tp50_ms\tp95_ms\tmean_ms\tmean_kB\n")
-        replay("no cache", mockMvc(index, null), requests, out)
-        for (mb in listOf(64L, 500L)) {
-            val cache = ResponseCache(
-                ResponseCacheProperties(memorySize = DataSize.ofMegabytes(mb)),
-                SimpleMeterRegistry(),
-                scheduleSweeps = false,
-            )
-            cache.use { replay("cache ${mb}MB", mockMvc(index, it), requests, out) }
-        }
+        replay("no cache", mockMvc(index), requests, out)
         System.getenv("CACHE_BENCHMARK_OUT")?.let { File(it).writeText(out.toString()) }
     }
 
