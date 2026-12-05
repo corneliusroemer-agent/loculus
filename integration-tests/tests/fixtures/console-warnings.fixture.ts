@@ -26,10 +26,15 @@ function unexpectedResponseFailure(response: Response, testInfo: TestInfo): stri
             message?: string;
         } | null;
         const message = log?.message ?? '';
-        const allowed = testInfo.annotations.some(
-            ({ type, description = '' }) =>
-                type === 'allow-console-error' && message.includes(description),
-        );
+        // Firefox aborts in-flight requests when the page is left, and the group page reports
+        // each aborted statistics request as an error. That is noise, not a failure.
+        const abortedOnNavigation = message.includes('"message":"Request aborted"');
+        const allowed =
+            abortedOnNavigation ||
+            testInfo.annotations.some(
+                ({ type, description = '' }) =>
+                    type === 'allow-console-error' && message.includes(description),
+            );
         return log?.level === 'error' && !allowed
             ? `client-side error report: ${message}`
             : undefined;
