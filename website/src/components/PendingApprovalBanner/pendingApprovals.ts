@@ -67,12 +67,24 @@ export function cacheKey(username: string, organism: string) {
     return `pendingApprovals:${username}:${organism}`;
 }
 
-/** Forget all cached counts, e.g. on the review page, where entries get approved or deleted. */
-export function clearPendingApprovalsCache(storage: Storage) {
+export const DISMISSED_KEY_PREFIX = 'pendingApprovalsDismissed:';
+
+function removeKeysWithPrefix(storage: Storage, prefix: string) {
     const keys = Array.from({ length: storage.length }, (_, i) => storage.key(i)).filter(
-        (key): key is string => key?.startsWith('pendingApprovals:') === true,
+        (key): key is string => key?.startsWith(prefix) === true,
     );
     keys.forEach((key) => storage.removeItem(key));
+}
+
+/** Forget all cached counts, e.g. on the review page, where entries get approved or deleted. */
+export function clearPendingApprovalsCache(storage: Storage) {
+    removeKeysWithPrefix(storage, 'pendingApprovals:');
+}
+
+/** Forget counts, group names and dismissals, on logout. */
+export function forgetPendingApprovals(storage: Storage) {
+    clearPendingApprovalsCache(storage);
+    removeKeysWithPrefix(storage, DISMISSED_KEY_PREFIX);
 }
 
 function readCache(storage: Storage, key: string): Cache {
@@ -110,6 +122,7 @@ async function getJson(fetchFn: typeof fetch, url: string, accessToken: string):
  * Per-group counts of the current user's unreleased entries for one organism.
  * Uses the same counts as the review page (get-sequences with size 0) and caches
  * them in session storage, so that navigating between pages rarely triggers a request.
+ * Never rejects: a failed request yields no counts, cached like a success for COUNTS_TTL_MS.
  */
 export async function loadPendingApprovals({
     backendUrl,
@@ -127,27 +140,34 @@ export async function loadPendingApprovals({
         return cache.counts.value;
     }
 
-    let groups: Group[];
-    if (cache.groups !== undefined && now - cache.groups.fetchedAt < GROUPS_TTL_MS) {
-        groups = cache.groups.value;
-    } else {
-        groups = z.array(groupSchema).parse(await getJson(fetchFn, `${backendUrl}/user/groups`, accessToken));
-        cache.groups = { fetchedAt: now, value: groups };
-    }
+    let counts: GroupPendingCounts[] = [];
+    try {
+        let groups: Group[];
+        if (cache.groups !== undefined && now - cache.groups.fetchedAt < GROUPS_TTL_MS) {
+            groups = cache.groups.value;
+        } else {
+            groups = z.array(groupSchema).parse(await getJson(fetchFn, `${backendUrl}/user/groups`, accessToken));
+            cache.groups = { fetchedAt: now, value: groups };
+        }
 
-    const counts = await Promise.all(
-        groups.slice(0, MAX_GROUPS).map(async (group): Promise<GroupPendingCounts> => {
-            const query = new URLSearchParams({ groupIdsFilter: group.groupId.toString(), page: '0', size: '0' });
-            const response = getSequencesResponse.parse(
-                await getJson(fetchFn, `${backendUrl}/${organism}/get-sequences?${query.toString()}`, accessToken),
-            );
-            return {
-                groupId: group.groupId,
-                groupName: group.groupName,
-                ...summarizeCounts(response.statusCounts, response.processingResultCounts),
-            };
-        }),
-    );
+        // A group can fail on its own, e.g. 403 after the user left it; the others still count.
+        const results = await Promise.allSettled(
+            groups.slice(0, MAX_GROUPS).map(async (group): Promise<GroupPendingCounts> => {
+                const query = new URLSearchParams({ groupIdsFilter: group.groupId.toString(), page: '0', size: '0' });
+                const response = getSequencesResponse.parse(
+                    await getJson(fetchFn, `${backendUrl}/${organism}/get-sequences?${query.toString()}`, accessToken),
+                );
+                return {
+                    groupId: group.groupId,
+                    groupName: group.groupName,
+                    ...summarizeCounts(response.statusCounts, response.processingResultCounts),
+                };
+            }),
+        );
+        counts = results.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []));
+    } catch {
+        // Groups request failed: show nothing, and cache that so each page view does not retry.
+    }
     cache.counts = { fetchedAt: now, value: counts };
 
     try {

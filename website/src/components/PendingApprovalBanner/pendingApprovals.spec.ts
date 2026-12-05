@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, test, vi } from 'vitest';
 import {
     COUNTS_TTL_MS,
     clearPendingApprovalsCache,
+    forgetPendingApprovals,
     GROUPS_TTL_MS,
     MAX_GROUPS,
     countsSignature,
@@ -49,13 +50,20 @@ function sequencesResponse(processed: number, errors: number, received = 0) {
     };
 }
 
-function fakeBackend(groups: ReturnType<typeof group>[], countsByGroup: Record<number, [number, number]>) {
+function fakeBackend(
+    groups: ReturnType<typeof group>[],
+    countsByGroup: Record<number, [number, number]>,
+    forbiddenGroups: number[] = [],
+) {
     return vi.fn((input: RequestInfo | URL, _init?: RequestInit) => {
         const url = new URL(input instanceof Request ? input.url : input);
         if (url.pathname === '/user/groups') {
             return Promise.resolve(Response.json(groups));
         }
         const groupId = Number(url.searchParams.get('groupIdsFilter'));
+        if (forbiddenGroups.includes(groupId)) {
+            return Promise.resolve(new Response('', { status: 403 }));
+        }
         const [processed, errors] = countsByGroup[groupId] ?? [0, 0];
         return Promise.resolve(Response.json(sequencesResponse(processed, errors)));
     });
@@ -159,9 +167,32 @@ describe('loadPendingApprovals', () => {
         expect(fetchFn).toHaveBeenCalledTimes(MAX_GROUPS + 1);
     });
 
-    test('rejects on a failed request', async () => {
-        const fetchFn = vi.fn(() => Promise.resolve(new Response('', { status: 401 })));
-        await expect(loadPendingApprovals(params(fetchFn, 0))).rejects.toThrow('401');
+    test('a failed groups request yields nothing and is cached for the counts TTL', async () => {
+        const fetchFn = vi.fn((_input: RequestInfo | URL, _init?: RequestInit) =>
+            Promise.resolve(new Response('', { status: 500 })),
+        );
+        expect(await loadPendingApprovals(params(fetchFn, 0))).toEqual([]);
+        expect(await loadPendingApprovals(params(fetchFn, COUNTS_TTL_MS - 1))).toEqual([]);
+        expect(fetchFn).toHaveBeenCalledTimes(1);
+        await loadPendingApprovals(params(fetchFn, COUNTS_TTL_MS));
+        expect(fetchFn).toHaveBeenCalledTimes(2);
+    });
+
+    test('a group that fails (403 after leaving it) does not hide the others', async () => {
+        const fetchFn = fakeBackend([group(1), group(2)], { 2: [3, 0] }, [1]);
+        expect(await loadPendingApprovals(params(fetchFn, 0))).toEqual([
+            { groupId: 2, groupName: 'Group 2', readyToApprove: 3, withErrors: 0, processing: 0 },
+        ]);
+    });
+
+    test('forgetPendingApprovals also removes dismissals', async () => {
+        const fetchFn = fakeBackend([group(1)], { 1: [2, 0] });
+        await loadPendingApprovals(params(fetchFn, 0));
+        storage.setItem('pendingApprovalsDismissed:alice:ebola', '1:2:0');
+        storage.setItem('unrelated', 'x');
+        forgetPendingApprovals(storage);
+        expect(storage.length).toBe(1);
+        expect(storage.getItem('unrelated')).toBe('x');
     });
 });
 

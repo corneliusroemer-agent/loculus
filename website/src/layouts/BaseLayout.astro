@@ -14,6 +14,7 @@ import { navigationItems } from '../routes/navigationItems';
 import { createBackendClient } from '../services/backendClientFactory';
 import { getRemoteBannerMessage } from '../services/bannerMessageService';
 import { getAccessToken } from '../utils/getAccessToken';
+import { isSuperUser } from '../utils/isSuperUser';
 
 const websiteConfig = getWebsiteConfig();
 const {
@@ -59,7 +60,9 @@ const showPendingApprovalBanner =
     accessToken !== undefined &&
     username !== undefined &&
     currentOrganismObject !== undefined &&
-    !isOnReviewPage;
+    !isOnReviewPage &&
+    // For superusers /user/groups returns every group, not their memberships.
+    !isSuperUser(accessToken);
 
 const lastTimeBannerWasClosed = Astro.cookies.get('lastTimeBannerWasClosed')?.value;
 ---

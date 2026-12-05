@@ -1,11 +1,15 @@
 import { useEffect, useState, type FC } from 'react';
 
-import { countsSignature, loadPendingApprovals, needsAttention, type GroupPendingCounts } from './pendingApprovals.ts';
+import {
+    DISMISSED_KEY_PREFIX,
+    countsSignature,
+    loadPendingApprovals,
+    needsAttention,
+    type GroupPendingCounts,
+} from './pendingApprovals.ts';
 import { routes } from '../../routes/routes.ts';
 import { Button } from '../common/Button.tsx';
 import MaterialSymbolsClose from '~icons/material-symbols/close';
-
-const DISMISSED_KEY_PREFIX = 'pendingApprovalsDismissed:';
 
 function pluralEntries(n: number) {
     return n === 1 ? '1 entry' : `${n} entries`;
