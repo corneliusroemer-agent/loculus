@@ -4,6 +4,7 @@ import { SearchFullUI } from '../../../../components/SearchPage/SearchFullUI';
 import SubmissionPageWrapper from '../../../../components/Submission/SubmissionPageWrapper.astro';
 import {
     dataUseTermsAreEnabled,
+    getClientSchema,
     getContactConfig,
     getReferenceGenomes,
     getRuntimeConfig,
@@ -67,7 +68,7 @@ const searchProps = groupsResult.isOk() ? await loadReleasedSequences(groupsResu
             client:load
             clientConfig={clientConfig}
             organism={cleanedOrganism.key}
-            schema={schema}
+            schema={getClientSchema(cleanedOrganism.key)}
             myGroups={[searchProps.group]}
             accessToken={accessToken}
             referenceGenomesInfo={referenceGenomesInfo}

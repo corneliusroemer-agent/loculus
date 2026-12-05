@@ -23,7 +23,7 @@ import { lapisClientHooks } from '../../services/serviceHooks.ts';
 import { DATA_USE_TERMS_FIELD, pageSize } from '../../settings';
 import type { Group } from '../../types/backend.ts';
 import type { LinkOut, ContactConfig } from '../../types/config.ts';
-import { type FieldValues, type Schema, type SequenceFlaggingConfig } from '../../types/config.ts';
+import { type ClientSchema, type FieldValues, type SequenceFlaggingConfig } from '../../types/config.ts';
 import { type OrderBy } from '../../types/lapis.ts';
 import type { ReferenceGenomesInfo } from '../../types/referencesGenomes.ts';
 import type { ClientConfig } from '../../types/runtimeConfig.ts';
@@ -47,7 +47,7 @@ export interface InnerSearchFullUIProps {
     myGroups: Group[];
     organism: string;
     clientConfig: ClientConfig;
-    schema: Schema;
+    schema: ClientSchema;
     hiddenFieldValues?: FieldValues;
     initialData: TableSequenceData[];
     initialCount: number;

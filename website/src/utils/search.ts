@@ -10,7 +10,7 @@ import type {
     MetadataFilter,
     MetadataType,
     MultiFieldSearch,
-    Schema,
+    ClientSchema,
 } from '../types/config';
 import type { ReferenceGenomesInfo } from '../types/referencesGenomes.ts';
 
@@ -78,7 +78,7 @@ export class MetadataVisibility {
 }
 
 const getFieldOrColumnVisibilitiesFromQuery = (
-    schema: Schema,
+    schema: ClientSchema,
     state: QueryState,
     visibilityPrefix: string,
     initiallyVisibleAccessor: InitialVisibilityAccessor,
@@ -114,7 +114,10 @@ const getFieldOrColumnVisibilitiesFromQuery = (
     return visibilities;
 };
 
-export const getFieldVisibilitiesFromQuery = (schema: Schema, state: QueryState): Map<string, MetadataVisibility> => {
+export const getFieldVisibilitiesFromQuery = (
+    schema: ClientSchema,
+    state: QueryState,
+): Map<string, MetadataVisibility> => {
     const initiallyVisibleAccessor: InitialVisibilityAccessor = (field) => field.initiallyVisible === true;
     const isFieldSelectable: VisiblitySelectableAccessor = (field) =>
         field.notSearchable !== true && field.name !== schema.referenceIdentifierField;
@@ -127,7 +130,10 @@ export const getFieldVisibilitiesFromQuery = (schema: Schema, state: QueryState)
     );
 };
 
-export const getColumnVisibilitiesFromQuery = (schema: Schema, state: QueryState): Map<string, MetadataVisibility> => {
+export const getColumnVisibilitiesFromQuery = (
+    schema: ClientSchema,
+    state: QueryState,
+): Map<string, MetadataVisibility> => {
     const initiallyVisibleAccessor: InitialVisibilityAccessor = (field) => schema.tableColumns.includes(field.name);
     const isFieldSelectable: VisiblitySelectableAccessor = (field) => !(field.hideInSearchResultsTable ?? false);
     return getFieldOrColumnVisibilitiesFromQuery(

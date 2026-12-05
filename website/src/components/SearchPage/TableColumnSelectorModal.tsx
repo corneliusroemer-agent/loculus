@@ -1,6 +1,6 @@
 import { type FC, useMemo } from 'react';
 
-import type { Schema } from '../../types/config.ts';
+import type { ClientSchema } from '../../types/config.ts';
 import { type ReferenceGenomesInfo } from '../../types/referencesGenomes.ts';
 import { type MetadataVisibility } from '../../utils/search.ts';
 import type { SegmentReferenceSelections } from '../../utils/sequenceTypeHelpers.ts';
@@ -9,7 +9,7 @@ import { type FieldItem, FieldSelectorModal, getDisplayState } from '../common/F
 export type TableColumnSelectorModalProps = {
     isOpen: boolean;
     onClose: () => void;
-    schema: Schema;
+    schema: ClientSchema;
     columnVisibilities: Map<string, MetadataVisibility>;
     setAColumnVisibility: (fieldName: string, selected: boolean) => void;
     selectedReferenceNames?: SegmentReferenceSelections;

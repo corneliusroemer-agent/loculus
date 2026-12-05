@@ -2,7 +2,7 @@ import { useCallback, useMemo } from 'react';
 
 import useStateSyncedWithUrlQueryParams, { type QueryState } from './useStateSyncedWithUrlQueryParams.ts';
 import useUrlParamState from '../../hooks/useUrlParamState.ts';
-import type { FieldValues, FieldValueUpdate, Schema, SetSomeFieldValues } from '../../types/config.ts';
+import type { ClientSchema, FieldValues, FieldValueUpdate, SetSomeFieldValues } from '../../types/config.ts';
 import type { OrderDirection } from '../../types/lapis.ts';
 import type { ReferenceGenomesInfo } from '../../types/referencesGenomes.ts';
 import { getReferenceIdentifier, useReferenceSelection } from '../../utils/referenceSelection.ts';
@@ -22,7 +22,7 @@ const UI_ONLY_PARAMS = new Set([SELECTED_SEQ_PARAM, HALF_SCREEN_PARAM]);
 
 type UseSearchPageStateParams = {
     initialQueryDict: QueryState;
-    schema: Schema;
+    schema: ClientSchema;
     hiddenFieldValues: FieldValues;
     filterSchema: MetadataFilterSchema;
     referenceGenomesInfo: ReferenceGenomesInfo;

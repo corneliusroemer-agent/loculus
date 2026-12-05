@@ -3,6 +3,7 @@ import { cleanOrganism } from '../../../components/Navigation/cleanOrganism';
 import { SearchFullUI } from '../../../components/SearchPage/SearchFullUI';
 import {
     dataUseTermsAreEnabled,
+    getClientSchema,
     getContactConfig,
     getDataUseTermsAgreementHTML,
     getReferenceGenomes,
@@ -60,7 +61,7 @@ const contactConfig = getContactConfig(websiteConfig);
         client:load
         clientConfig={clientConfig}
         organism={cleanedOrganism.key}
-        schema={schema}
+        schema={getClientSchema(cleanedOrganism.key)}
         myGroups={myGroups}
         accessToken={accessToken}
         referenceGenomesInfo={referenceGenomesInfo}

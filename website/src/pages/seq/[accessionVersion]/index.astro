@@ -95,7 +95,10 @@ const sequenceFlaggingConfig = getWebsiteConfig().sequenceFlagging;
                             organism={organism}
                             referenceGenomesInfo={getReferenceGenomes(organism)}
                             accessionVersion={accessionVersion}
-                            schema={getSchema(organism)}
+                            schema={{
+                                submissionDataTypes: getSchema(organism).submissionDataTypes,
+                                loadSequencesAutomatically: getSchema(organism).loadSequencesAutomatically,
+                            }}
                             clientConfig={clientConfig}
                             myGroups={myGroups}
                             accessToken={accessToken}

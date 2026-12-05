@@ -33,7 +33,7 @@ interface Props {
     sequenceData: SequenceData;
     organism: string;
     accessionVersion: string;
-    schema: Schema;
+    schema: Pick<Schema, 'submissionDataTypes' | 'loadSequencesAutomatically'>;
     clientConfig: ClientConfig;
     myGroups: Group[];
     accessToken: string | undefined;

@@ -232,6 +232,9 @@ export const schema = z.object({
 });
 export type Schema = z.infer<typeof schema>;
 
+/** The schema without the submission-only input fields, for props that are serialized into every search page. */
+export type ClientSchema = Omit<Schema, 'inputFields' | 'metadataTemplate'>;
+
 export const instanceConfig = z.object({
     schema,
     referenceGenomes: referenceGenomesSchema,
