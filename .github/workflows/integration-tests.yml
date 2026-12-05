@@ -140,6 +140,9 @@ jobs:
           TEST_SUITE: ${{ matrix.browser == 'cli' && 'cli' || 'browser' }}
           # Firefox --quiet keeps all test stdout/stderr in the HTML report, including browser exit signals.
           DEBUG: ${{ matrix.browser == 'firefox' && 'pw:browser' || '' }}
+          # Playwright cuts the test list into contiguous, equal-count slices, which puts the slow tests in the last
+          # shard. These relative sizes balance measured durations for 2 shards (see the PR); other shard counts split evenly.
+          PWTEST_SHARD_WEIGHTS: ${{ matrix.total == 2 && '74:36' || '' }}
         run: |
           set -o pipefail
           cd integration-tests && npx playwright test --workers=2 --shard=${{ matrix.shard }}/${{ matrix.total }} --reporter=list,html,blob ${{ matrix.browser == 'firefox' && '--quiet' || '' }} 2>&1 | tee output.txt
