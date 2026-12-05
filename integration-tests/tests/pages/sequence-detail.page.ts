@@ -1,5 +1,6 @@
 import { Page, expect } from '@playwright/test';
 import { VersionsPage } from './versions.page';
+import { parseFasta, parseTsv, readDownloadText } from '../utils/download-helpers';
 
 export class SequenceDetailPage {
     constructor(private page: Page) {}
@@ -7,6 +8,25 @@ export class SequenceDetailPage {
     async goto(accessionVersion: string) {
         await this.page.goto(`/seq/${accessionVersion}`);
         await expect(this.page.getByRole('heading', { name: accessionVersion })).toBeVisible();
+    }
+
+    private async downloadFromDropdown(linkName: string) {
+        await this.page.getByTestId('metadata-download-dropdown').click();
+        const downloadPromise = this.page.waitForEvent('download');
+        await this.page.getByRole('link', { name: linkName }).click();
+        return readDownloadText(await downloadPromise);
+    }
+
+    /** The entry's metadata as the detail page's TSV download reports it. */
+    async downloadMetadata(): Promise<Record<string, string>> {
+        const rows = parseTsv(await this.downloadFromDropdown('Download metadata TSV'));
+        expect(rows).toHaveLength(1);
+        return rows[0];
+    }
+
+    /** The entry's unaligned sequences as `{ header: sequence }`. */
+    async downloadFasta(): Promise<Record<string, string>> {
+        return parseFasta(await this.downloadFromDropdown('Download FASTA'));
     }
 
     private get unalignedTab() {

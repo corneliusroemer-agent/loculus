@@ -25,8 +25,9 @@ test.describe('Group management', () => {
         await authPage.createAccount(newAccount);
         await context.close();
 
-        await groupPage.addNewUserToGroup(newAccount.username);
-        await groupPage.verifyUserIsPresent(newAccount.username);
+        // Usernames are case-insensitive: the member is stored as Keycloak's lowercase name.
+        await groupPage.addNewUserToGroup(newAccount.username, newAccount.username.toUpperCase());
+        await groupPage.verifyUserIsNotPresent(newAccount.username.toUpperCase());
 
         await groupPage.removeUserFromGroup(newAccount.username);
         await groupPage.verifyUserIsNotPresent(newAccount.username);

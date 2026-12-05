@@ -1,14 +1,17 @@
 import { expect } from '@playwright/test';
 import { test } from '../../fixtures/console-warnings.fixture';
 import { SearchPage } from '../../pages/search.page';
-import fs from 'fs';
+import { parseTsv, readDownloadText } from '../../utils/download-helpers';
 
 test('Download metadata TSV for a single sequence', async ({ page }) => {
     const searchPage = new SearchPage(page);
     await searchPage.ebolaSudan();
 
-    const accessionVersions = await searchPage.waitForSequencesInSearch(1);
-    const { accessionVersion } = accessionVersions[0];
+    // The readonly setup's French entry, whose metadata is known.
+    await searchPage.select('Collection country', 'France');
+    await searchPage.enableSearchFields('Author affiliations');
+    await searchPage.fill('Author affiliations', 'Patho Institute, Paris');
+    const { accessionVersion } = (await searchPage.waitForSequencesInSearch(1))[0];
 
     await page.goto(`/seq/${accessionVersion}`);
     await expect(page.getByRole('heading', { name: accessionVersion })).toBeVisible();
@@ -18,13 +21,13 @@ test('Download metadata TSV for a single sequence', async ({ page }) => {
     await page.getByRole('link', { name: 'Download metadata TSV' }).click();
     const download = await downloadPromise;
 
-    const downloadPath = await download.path();
-    expect(downloadPath).toBeTruthy();
-
-    const fileContent = fs.readFileSync(downloadPath, 'utf8');
-    const lines = fileContent.split('\n');
-    const fields = lines[0].split('\t');
-    expect(fields.length).toBeGreaterThan(5);
-    const values = lines[1].split('\t');
-    expect(values.length).toBeGreaterThan(5);
+    const rows = parseTsv(await readDownloadText(download));
+    expect(rows).toEqual([
+        expect.objectContaining({
+            accessionVersion,
+            geoLocCountry: 'France',
+            sampleCollectionDate: '2021-05-12',
+            authorAffiliations: 'Patho Institute, Paris',
+        }),
+    ]);
 });

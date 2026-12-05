@@ -1,6 +1,7 @@
 import { test } from '../../fixtures/group.fixture';
 import { BulkSubmissionPage, SingleSequenceSubmissionPage } from '../../pages/submission.page';
 import { expect } from '@playwright/test';
+import { SequenceDetailPage } from '../../pages/sequence-detail.page';
 
 test.describe('Single segment multi-reference submission flow', () => {
     test('submit single sequence, edit and release', async ({ page, groupId }) => {
@@ -43,6 +44,20 @@ test.describe('Single segment multi-reference submission flow', () => {
             page.getByTestId('sequence-preview-modal').getByText('Clade EV-A71', { exact: true }),
         ).toBeVisible();
         await expect(page.getByText('C2', { exact: true })).toBeVisible();
+
+        // The edit's values reached the released entry, next to the unedited ones.
+        const detailPage = new SequenceDetailPage(page);
+        await detailPage.goto(firstAccessionVersion.accessionVersion);
+        expect(await detailPage.downloadMetadata()).toEqual(
+            expect.objectContaining({
+                accessionVersion: firstAccessionVersion.accessionVersion,
+                authors: 'Integration, Test',
+                authorAffiliations: 'Research Lab, University',
+                geoLocCountry: 'Uganda',
+                sampleCollectionDate: '2023-10-15',
+            }),
+        );
+        expect(Object.values(await detailPage.downloadFasta())).toEqual([a71Sequence]);
     });
 
     test('revoke a sequence', async ({ page, groupId }) => {

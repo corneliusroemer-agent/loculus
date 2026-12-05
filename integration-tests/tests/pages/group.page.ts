@@ -200,10 +200,11 @@ export class GroupPage {
         await expect(this.page.locator('ul').getByText(username, { exact: true })).toBeHidden();
     }
 
-    async addNewUserToGroup(username: string) {
+    /** `typedName` is what is typed into the field, e.g. a differently-cased username. */
+    async addNewUserToGroup(username: string, typedName: string = username) {
         const button = this.page.getByRole('button', { name: 'Add user' });
         const field = this.page.getByRole('textbox', { name: 'new user name' });
-        await field.fill(username);
+        await field.fill(typedName);
         await button.click();
         await this.verifyUserIsPresent(username);
     }
