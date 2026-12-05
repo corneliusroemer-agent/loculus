@@ -40,11 +40,13 @@ export const TableColumnSelectorModal: FC<TableColumnSelectorModalProps> = ({
                         schema.referenceIdentifierField,
                     ),
                     isChecked: columnVisibilities.get(field.name)?.isChecked ?? false,
+                    isDefault: schema.tableColumns.includes(field.name),
                     order: field.order,
                 })),
         [
             schema.metadata,
             schema.referenceIdentifierField,
+            schema.tableColumns,
             columnVisibilities,
             selectedReferenceNames,
             referenceGenomesInfo,
