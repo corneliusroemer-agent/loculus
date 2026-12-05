@@ -570,6 +570,15 @@ def test_other_compression_formats_are_rejected(file_name):
     assert "Please decompress and compress again with gzip" in message
 
 
+def test_other_compression_on_one_mate_gets_the_gzip_message():
+    with pytest.raises(InvalidSubmission) as exc_info:
+        validate_file_extensions(["r_1.fastq.zst", "r_2.fastq.gz"])
+    assert exc_info.value.error.fileNames == ["r_1.fastq.zst"]
+    assert exc_info.value.error.message.startswith(
+        "r_1.fastq.zst: raw reads must be compressed with gzip"
+    )
+
+
 def test_unsupported_extension_is_rejected():
     with pytest.raises(InvalidSubmission) as exc_info:
         validate_file_extensions(["file.txt"])

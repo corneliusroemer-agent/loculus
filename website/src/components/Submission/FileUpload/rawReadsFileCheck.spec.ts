@@ -1,6 +1,6 @@
 import { gzipSync } from 'node:zlib';
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { checkRawReadsFileHead, checkRawReadsFiles } from './rawReadsFileCheck';
 
@@ -70,15 +70,60 @@ describe('checkRawReadsFileHead', () => {
 });
 
 describe('checkRawReadsFiles', () => {
-    it('reports every problem file and nothing for good ones', async () => {
-        const files = [
-            new File([gzipSync(FASTQ)], 'good.fastq.gz'),
-            new File([gzipSync(gzipSync(FASTQ))], 'double.fastq.gz'),
-            new File([FASTQ], 'plain.fastq'),
-        ];
-        const messages = await checkRawReadsFiles(files);
+    const picked = (content: BlobPart, displayName: string) => ({
+        file: new File([content], displayName.split('/').pop()!),
+        displayName,
+    });
+
+    it('reports every problem file by its display name and nothing for good ones', async () => {
+        const messages = await checkRawReadsFiles([
+            picked(gzipSync(FASTQ), 'sub1/reads.fastq.gz'),
+            picked(gzipSync(gzipSync(FASTQ)), 'sub2/reads.fastq.gz'),
+            picked(FASTQ, 'sub3/reads.fastq'),
+        ]);
         expect(messages).toHaveLength(2);
-        expect(messages[0]).toMatch(/^double\.fastq\.gz is gzip-compressed twice/);
-        expect(messages[1]).toMatch(/^plain\.fastq is not compressed/);
+        expect(messages[0]).toMatch(/^sub2\/reads\.fastq\.gz is gzip-compressed twice/);
+        expect(messages[1]).toMatch(/^sub3\/reads\.fastq is not compressed/);
+    });
+
+    it('skips the check quietly when the browser has no DecompressionStream', async () => {
+        vi.stubGlobal('DecompressionStream', undefined);
+        try {
+            expect(await checkRawReadsFiles([picked(gzipSync(gzipSync(FASTQ)), 'reads.fastq.gz')])).toEqual([]);
+        } finally {
+            vi.unstubAllGlobals();
+        }
+    });
+
+    it('skips a file that cannot be read', async () => {
+        const file = new File([FASTQ], 'reads.fastq');
+        vi.spyOn(file, 'slice').mockImplementation(() => {
+            throw new Error('NotReadableError');
+        });
+        expect(await checkRawReadsFiles([{ file, displayName: 'reads.fastq' }])).toEqual([]);
+    });
+
+    it('reads at most 4 files at a time', async () => {
+        let inFlight = 0;
+        let maxInFlight = 0;
+        const files = Array.from({ length: 20 }, (_, i) => {
+            const file = new File([FASTQ], `r${i}.fastq`);
+            const originalSlice = file.slice.bind(file);
+            vi.spyOn(file, 'slice').mockImplementation((start, end) => {
+                const blob = originalSlice(start, end);
+                const originalArrayBuffer = blob.arrayBuffer.bind(blob);
+                blob.arrayBuffer = async () => {
+                    inFlight++;
+                    maxInFlight = Math.max(maxInFlight, inFlight);
+                    await new Promise((resolve) => setTimeout(resolve, 1));
+                    inFlight--;
+                    return originalArrayBuffer();
+                };
+                return blob;
+            });
+            return { file, displayName: file.name };
+        });
+        expect(await checkRawReadsFiles(files)).toHaveLength(20);
+        expect(maxInFlight).toBe(4);
     });
 });

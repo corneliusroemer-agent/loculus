@@ -159,6 +159,22 @@ def validate_file_extensions(
                 ),
             )
         )
+    other_compression = [
+        file_name for file_name in file_names if _OTHER_COMPRESSION_RE.search(file_name)
+    ]
+    if other_compression and FileFormat.FASTQ in accepted_formats:
+        raise InvalidSubmission(
+            error=Annotation(
+                fileNames=other_compression,
+                message=(
+                    f"{', '.join(other_compression)}: raw reads must be compressed "
+                    "with gzip; other compression formats (such as zstd, bzip2 or zip) "
+                    "are not accepted. Please decompress and compress again with gzip. "
+                    "Accepted file extensions: "
+                    f"{_accepted_extensions(accepted_formats)}."
+                ),
+            )
+        )
     file_formats = {determine_file_format(file_name) for file_name in file_names}
     if len(file_formats) > 1:
         raise InvalidSubmission(
@@ -176,33 +192,14 @@ def validate_file_extensions(
         raise InvalidSubmission(
             error=Annotation(
                 fileNames=file_names,
-                message=_unaccepted_format_message(file_names, accepted_formats),
+                message=(
+                    f"{', '.join(file_names)}: file is not in accepted format. "
+                    f"Accepted file extensions: {_accepted_extensions(accepted_formats)}. "
+                    f"{PAIRED_END_SUBMISSION_HINT}"
+                ),
             )
         )
     return file_format
-
-
-def _unaccepted_format_message(
-    file_names: list[FileName], accepted_formats: list[FileFormat]
-) -> str:
-    accepted = _accepted_extensions(accepted_formats)
-    other_compression = [
-        file_name
-        for file_name in file_names
-        if _OTHER_COMPRESSION_RE.search(file_name)
-        and FileFormat.FASTQ in accepted_formats
-    ]
-    if other_compression:
-        return (
-            f"{', '.join(other_compression)}: raw reads must be compressed with gzip; "
-            "other compression formats (such as zstd, bzip2 or zip) are not accepted. "
-            f"Please decompress and compress again with gzip. Accepted file extensions: "
-            f"{accepted}."
-        )
-    return (
-        f"{', '.join(file_names)}: file is not in accepted format. "
-        f"Accepted file extensions: {accepted}. {PAIRED_END_SUBMISSION_HINT}"
-    )
 
 
 def validate_file_numbers(file_format: FileFormat, file_names: list[FileName]) -> None:

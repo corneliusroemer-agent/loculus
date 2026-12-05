@@ -63,13 +63,31 @@ export const checkRawReadsFileHead = async (fileName: string, head: Uint8Array):
     return undefined;
 };
 
+const CONCURRENT_READS = 4;
+
+/** A picked file and the name to show for it: its path inside the uploaded folder, or its file name. */
+export type PickedRawReadsFile = { file: File; displayName: string };
+
+const checkPickedFile = async ({ file, displayName }: PickedRawReadsFile): Promise<string | undefined> => {
+    try {
+        const head = new Uint8Array(await file.slice(0, HEAD_BYTES).arrayBuffer());
+        return await checkRawReadsFileHead(displayName, head);
+    } catch {
+        // E.g. no DecompressionStream in this browser, or the file changed on disk: processing checks it anyway.
+        return undefined;
+    }
+};
+
 /** Returns one message per raw-reads file with a problem that can be seen from its first bytes. */
-export const checkRawReadsFiles = async (files: File[]): Promise<string[]> => {
-    const results = await Promise.all(
-        files.map(async (file) => {
-            const head = new Uint8Array(await file.slice(0, HEAD_BYTES).arrayBuffer());
-            return checkRawReadsFileHead(file.name, head);
-        }),
-    );
+export const checkRawReadsFiles = async (files: PickedRawReadsFile[]): Promise<string[]> => {
+    const results: (string | undefined)[] = new Array<string | undefined>(files.length);
+    let next = 0;
+    const worker = async () => {
+        while (next < files.length) {
+            const index = next++;
+            results[index] = await checkPickedFile(files[index]);
+        }
+    };
+    await Promise.all(Array.from({ length: Math.min(CONCURRENT_READS, files.length) }, worker));
     return results.filter((message): message is string => message !== undefined);
 };
