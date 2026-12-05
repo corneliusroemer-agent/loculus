@@ -121,7 +121,18 @@ jobs:
       - name: Install Playwright Browsers and System Dependencies
         run: cd integration-tests && npx playwright install --with-deps --only-shell chromium ${{ matrix.browser == 'firefox' && 'firefox' || '' }}
       - name: Wait for the pods to be ready
-        run: ./.github/scripts/wait_for_pods_to_be_ready.py --timeout ${{ env.wait_timeout }}
+        run: python3 -u ./.github/scripts/wait_for_pods_to_be_ready.py --timeout ${{ env.wait_timeout }}
+      - name: Pod readiness timeline
+        if: ${{ !cancelled() }}
+        run: |
+          kubectl get pods -l app=loculus -o json | jq -r '.items[] | [
+            .metadata.name,
+            .metadata.creationTimestamp,
+            ((.status.initContainerStatuses // []) | map(.state.terminated.finishedAt // "-") | max // "-"),
+            ((.status.containerStatuses // []) | map(.state.running.startedAt // "-") | max // "-"),
+            ((.status.conditions // []) | map(select(.type == "Ready")) | .[0].lastTransitionTime // "-"),
+            ((.status.containerStatuses // []) | map(.restartCount) | add)
+          ] | @tsv' | sort -k5 | column -t -N pod,created,initDone,started,ready,restarts
       - name: Sleep for 10 secs
         run: sleep 10
       - name: Run Integration test
