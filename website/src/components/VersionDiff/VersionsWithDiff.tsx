@@ -46,24 +46,23 @@ function VersionsWithDiffInner({ versions, accession }: VersionsWithDiffProps) {
                                         className='mt-1'
                                     />
                                 )}
-                                <div className='flex-1'>
+                                {/* Whole block is the link (easier to tap); the compare checkbox stays outside it */}
+                                <a
+                                    href={routes.sequenceEntryDetailsPage(
+                                        getAccessionVersionString(extractAccessionVersion(version)),
+                                    )}
+                                    className='flex-1 block hover:no-underline'
+                                >
                                     <div className='font-semibold'>{version.submittedAtTimestamp}</div>
                                     <div className='flex flex-row gap-3 justify-start'>
-                                        <a
-                                            href={routes.sequenceEntryDetailsPage(
-                                                getAccessionVersionString(extractAccessionVersion(version)),
-                                            )}
-                                            className='hover:no-underline'
-                                        >
-                                            {getAccessionVersionString(extractAccessionVersion(version))}
-                                        </a>
+                                        <span>{getAccessionVersionString(extractAccessionVersion(version))}</span>
                                         <p
                                             className={`${getVersionStatusColor(version.versionStatus, version.isRevocation)} ml-2`}
                                         >
                                             {getVersionStatusLabel(version.versionStatus, version.isRevocation)}
                                         </p>
                                     </div>
-                                </div>
+                                </a>
                             </div>
                         </li>
                     ))}
