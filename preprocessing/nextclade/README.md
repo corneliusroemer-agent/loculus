@@ -65,7 +65,7 @@ docker build  --platform=linux/amd64 --tag nextclade_processing .
 Run (TODO: port-forwarding):
 
 ```bash
-docker run -it --platform=linux/amd64 --network host --rm nextclade_processing python main.py
+docker run -it --platform=linux/amd64 --network host --rm nextclade_processing prepro
 ```
 
 ## Development
