@@ -1,11 +1,11 @@
 package org.loculus.backend.log
 
+import io.github.oshai.kotlinlogging.KotlinLogging
 import io.micrometer.core.instrument.MeterRegistry
 import jakarta.servlet.DispatcherType
 import jakarta.servlet.FilterChain
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
-import mu.KotlinLogging
 import org.loculus.backend.metrics.RequestMeasurement
 import org.slf4j.MDC
 import org.springframework.stereotype.Component

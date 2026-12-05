@@ -1,5 +1,6 @@
 package org.loculus.backend.service.seqsetcitations
 
+import io.github.oshai.kotlinlogging.KotlinLogging
 import org.loculus.backend.config.BackendSpringProperty
 import org.loculus.backend.config.ENABLE_SEQSETS_TRUE_VALUE
 import org.loculus.backend.service.crossref.CrossRefService
@@ -10,7 +11,7 @@ import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Component
 import java.util.concurrent.TimeUnit
 
-private val log = mu.KotlinLogging.logger {}
+private val log = KotlinLogging.logger {}
 
 const val SEQ_SET_CITATIONS_TASK_NAME = "seq-set-cross-ref-citations"
 

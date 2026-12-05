@@ -1,7 +1,7 @@
 package org.loculus.backend.service.submission
 
+import io.github.oshai.kotlinlogging.KotlinLogging
 import kotlinx.datetime.LocalDateTime
-import mu.KotlinLogging
 import org.jetbrains.exposed.v1.core.ArrayColumnType
 import org.jetbrains.exposed.v1.core.JoinType
 import org.jetbrains.exposed.v1.core.TextColumnType

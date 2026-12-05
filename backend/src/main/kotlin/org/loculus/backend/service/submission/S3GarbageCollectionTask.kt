@@ -1,5 +1,6 @@
 package org.loculus.backend.service.submission
 
+import io.github.oshai.kotlinlogging.KotlinLogging
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.minus
 import kotlinx.datetime.toLocalDateTime
@@ -17,7 +18,7 @@ import org.springframework.stereotype.Component
 import java.util.concurrent.TimeUnit
 import kotlin.math.max
 
-private val log = mu.KotlinLogging.logger {}
+private val log = KotlinLogging.logger {}
 
 const val S3_GARBAGE_COLLECTION_TASK_NAME = "S3-garbage-collection"
 
@@ -90,14 +91,14 @@ class S3GarbageCollectionTask(
             try {
                 s3Service.deleteFile(fileId)
             } catch (e: Exception) {
-                log.warn("Failed to delete S3 $fileId", e)
+                log.warn(e) { "Failed to delete S3 $fileId" }
                 deleteFailures++
                 return@forEach
             }
             try {
                 filesDatabaseService.deleteFileEntry(fileId)
             } catch (e: Exception) {
-                log.warn("Failed to delete database entry for S3 $fileId", e)
+                log.warn(e) { "Failed to delete database entry for S3 $fileId" }
                 deleteFailures++
             }
         }

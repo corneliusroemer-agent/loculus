@@ -1,6 +1,6 @@
 package org.loculus.backend.service.crossref
 
-import mu.KotlinLogging
+import io.github.oshai.kotlinlogging.KotlinLogging
 import org.jsoup.Jsoup
 import org.jsoup.parser.Parser
 import org.loculus.backend.config.BackendConfig

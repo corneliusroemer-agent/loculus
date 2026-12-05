@@ -1,6 +1,6 @@
 package org.loculus.backend.service.submission
 
-import mu.KotlinLogging
+import io.github.oshai.kotlinlogging.KotlinLogging
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 import org.loculus.backend.config.BackendConfig
