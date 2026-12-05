@@ -70,7 +70,10 @@ function spanDurationMs(span: JsonObject): number | undefined {
  * into one log line per item, each carrying the session, page, browser and app from `meta`.
  * `user` comes from the server-side session, not from the browser.
  */
-export function flattenFaroPayload(body: unknown, user: { username?: string; client: string }): UsageLogLine[] {
+export function flattenFaroPayload(
+    body: unknown,
+    user: { username?: string; client: string; loculusClient?: string },
+): UsageLogLine[] {
     if (!isObject(body)) return [];
     const meta = isObject(body.meta) ? body.meta : {};
     const session = isObject(meta.session) ? meta.session : {};
@@ -95,6 +98,7 @@ export function flattenFaroPayload(body: unknown, user: { username?: string; cli
         username: user.username,
         loggedIn: user.username !== undefined,
         client: user.client,
+        loculusClient: user.loculusClient,
     };
 
     const lines: UsageLogLine[] = [];

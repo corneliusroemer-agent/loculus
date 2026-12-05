@@ -1,6 +1,7 @@
 import { defineMiddleware } from 'astro/middleware';
 
 import { getInstanceLogger, type LogFields } from '../logger.ts';
+import { getLoculusClient } from '../utils/loculusClient.ts';
 
 const logger = getInstanceLogger('RequestLog');
 
@@ -24,11 +25,12 @@ const SECRET_QUERY_PARAMETERS = new Set([
     'id_token',
 ]);
 
-export type UserAgentClass = 'bot' | 'browser' | 'other';
+export type UserAgentClass = 'automation' | 'bot' | 'browser' | 'other';
 
 /** Coarse client class, for filtering crawlers and scripts out of usage numbers. */
 export function classifyUserAgent(userAgent: string | null): UserAgentClass {
     if (userAgent === null || userAgent === '') return 'other';
+    if (userAgent.includes('(loculus-client: ')) return 'automation';
     if (botUserAgent.test(userAgent)) return 'bot';
     if (userAgent.startsWith('Mozilla/')) return 'browser';
     return 'other';
@@ -78,7 +80,11 @@ function logRequest(
         path: context.url.pathname,
         status,
         durationMs,
-        client: classifyUserAgent(context.request.headers.get('user-agent')),
+        client:
+            getLoculusClient(context.request.headers) !== undefined
+                ? 'automation'
+                : classifyUserAgent(context.request.headers.get('user-agent')),
+        loculusClient: getLoculusClient(context.request.headers),
         loggedIn: context.locals.session?.isLoggedIn === true,
         username: context.locals.session?.user?.username,
         userAgent: context.request.headers.get('user-agent')?.slice(0, 300),

@@ -4,6 +4,7 @@ import { safeGetWebsiteConfig } from '../../config.ts';
 import { getInstanceLogger } from '../../logger.ts';
 import { classifyUserAgent } from '../../middleware/requestLoggingMiddleware.ts';
 import { flattenFaroPayload, MAX_USAGE_PAYLOAD_BYTES } from '../../usage/usageEvents.ts';
+import { getLoculusClient } from '../../utils/loculusClient.ts';
 
 const logger = getInstanceLogger('usage');
 
@@ -32,6 +33,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
     const lines = flattenFaroPayload(json, {
         username: locals.session?.user?.username,
         client: classifyUserAgent(request.headers.get('user-agent')),
+        loculusClient: getLoculusClient(request.headers),
     });
     for (const { message, fields } of lines) {
         logger.info(message, fields);

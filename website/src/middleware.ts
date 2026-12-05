@@ -1,4 +1,5 @@
 import { defineMiddleware, sequence } from 'astro:middleware';
+import axios from 'axios';
 
 import { safeGetWebsiteConfig } from './config.ts';
 import { authMiddleware } from './middleware/authMiddleware.ts';
@@ -7,6 +8,16 @@ import { organismValidatorMiddleware } from './middleware/organismValidatorMiddl
 import { requestLoggingMiddleware } from './middleware/requestLoggingMiddleware.ts';
 import { submissionPagesDisablingMiddleware } from './middleware/submissionPagesDisablingMiddleware.ts';
 import { routes } from './routes/routes.ts';
+import {
+    LOCULUS_CLIENT_HEADER,
+    loculusClientUserAgentSuffix,
+    websiteServerClientToken,
+} from './utils/loculusClient.ts';
+
+// This module only runs on the server: tag the website's own calls to the backend, LAPIS and Keycloak.
+const serverClientToken = websiteServerClientToken();
+axios.defaults.headers.common[LOCULUS_CLIENT_HEADER] = serverClientToken;
+axios.defaults.headers.common['User-Agent'] = `axios ${loculusClientUserAgentSuffix(serverClientToken)}`;
 
 const websiteConfig = safeGetWebsiteConfig();
 const middlewares = [requestLoggingMiddleware, catchErrorMiddleware, organismValidatorMiddleware, authMiddleware];
