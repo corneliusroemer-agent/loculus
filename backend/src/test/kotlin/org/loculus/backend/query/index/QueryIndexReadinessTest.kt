@@ -42,10 +42,10 @@ class QueryIndexReadinessTest(
             Thread.sleep(20)
         }
         assertThat(service.organismsNotQueryable(), equalTo(listOf(ORGANISM_WITHOUT_CONSENSUS_SEQUENCES)))
-        mockMvc.perform(get("/actuator/health/readiness"))
+        mockMvc.perform(get("/readiness"))
             .andExpect(status().isServiceUnavailable)
             .andExpect(jsonPath("\$.status").value("OUT_OF_SERVICE"))
-        mockMvc.perform(get("/actuator/health/liveness"))
+        mockMvc.perform(get("/liveness"))
             .andExpect(status().isOk)
             .andExpect(jsonPath("\$.status").value("UP"))
     }
@@ -55,7 +55,7 @@ class QueryIndexReadinessTest(
 class ReadinessWithoutQueryEngineTest(@Autowired private val mockMvc: MockMvc) {
     @Test
     fun `readiness is UP when the query engine is disabled`() {
-        mockMvc.perform(get("/actuator/health/readiness"))
+        mockMvc.perform(get("/readiness"))
             .andExpect(status().isOk)
             .andExpect(jsonPath("\$.status").value("UP"))
     }
