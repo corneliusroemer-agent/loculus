@@ -10,20 +10,35 @@ create table query_engine_state (
     data_version bigint not null default 0,
     next_id integer not null default 0,
     needs_full_rebuild boolean not null default true,
-    updated_at timestamp not null default now()
+    -- the dictionary new metadata records of the organism are compressed with (null: none yet), and next_id when it
+    -- was trained (the projector retrains once the organism has grown by half)
+    metadata_dict_id integer,
+    metadata_dict_entries integer,
+    updated_at timestamp not null default timezone('UTC', now())
 );
 
--- One row per released accessionVersion. `metadata` is the LAPIS record: exactly the fields of the
--- LAPIS/SILO database config, values typed as in LAPIS responses (dates as 'YYYY-MM-DD' strings).
+-- One row per released accessionVersion. The metadata record is the LAPIS record: exactly the fields of the
+-- LAPIS/SILO database config without null values, typed as in LAPIS responses (dates as 'YYYY-MM-DD' strings),
+-- stored as one zstd frame of its JSON text compressed with compression_dictionaries row metadata_dict_id (null: no
+-- dictionary). See backend/src/main/kotlin/org/loculus/backend/query/store/StoredMetadata.kt.
 create table query_entries (
     organism text not null,
     id integer not null,
     accession text not null,
     version bigint not null,
     accession_version text not null,
-    metadata jsonb not null,
+    metadata_zstd bytea not null,
+    metadata_dict_id integer,
+    -- dataUseTerms = RESTRICTED: the daily check for lapsed restrictions needs it without reading the records
+    data_use_terms_restricted boolean not null default false,
+    -- hash of everything the sequence-derived rows (query_mutation_data, query_sequences) of the entry are computed
+    -- from; lets the projector skip them when an accession is marked dirty but its sequences did not change
+    source_hash bigint,
     primary key (organism, id)
 );
+-- frames are already compressed: no TOAST compression attempts
+alter table query_entries alter column metadata_zstd set storage external;
+create index query_entries_restricted_idx on query_entries (organism) where data_use_terms_restricted;
 create unique index query_entries_accession_version_idx on query_entries (organism, accession_version);
 create index query_entries_accession_idx on query_entries (organism, accession);
 
@@ -58,14 +73,15 @@ create table query_sequences (
 alter table query_sequences alter column data set storage external;
 
 -- Append-only change feed: every (re)written or deleted projection row. In-memory indexes of all
--- backend replicas tail this table.
+-- backend replicas tail this table. ProjectionWriter assigns seq = max(seq of the organism) + n while holding the
+-- organism's query_engine_state row lock, so seqs of an organism become visible in commit order and without holes.
 create table query_changelog (
-    seq bigserial primary key,
     organism text not null,
+    seq bigint not null,
     id integer not null,
-    created_at timestamp not null default now()
+    created_at timestamp not null default timezone('UTC', now()),
+    primary key (organism, seq)
 );
-create index query_changelog_organism_seq_idx on query_changelog (organism, seq);
 
 -- Work queue for the projector, filled by triggers on the source tables.
 create table query_dirty_accessions (
@@ -143,21 +159,22 @@ referencing new table as changed_rows for each statement execute function query_
 create trigger query_dirty_trigger_upd after update on data_use_terms_table
 referencing new table as changed_rows for each statement execute function query_mark_dirty_by_accession();
 
-create or replace function query_mark_dirty_from_groups()
+-- only a changed group name affects the released data (groupName)
+create or replace function query_mark_dirty_from_group_rename()
 returns trigger as $$
 begin
     insert into query_dirty_accessions (organism, accession)
     select distinct se.organism, se.accession
-    from changed_rows cr
-    join sequence_entries se on se.group_id = cr.group_id
-    where se.released_at is not null
+    from sequence_entries se
+    where se.group_id = new.group_id and se.released_at is not null
     on conflict do nothing;
     return null;
 end;
 $$ language plpgsql;
 
 create trigger query_dirty_trigger_upd after update on groups_table
-referencing new table as changed_rows for each statement execute function query_mark_dirty_from_groups();
+for each row when (old.group_name is distinct from new.group_name)
+execute function query_mark_dirty_from_group_rename();
 
 -- a new processing pipeline version changes every entry of the organism
 create or replace function query_mark_rebuild_from_pipeline()

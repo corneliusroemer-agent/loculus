@@ -27,7 +27,7 @@ class ProjectionReaderPostgresTest {
             c.createStatement().use { st ->
                 st.execute(
                     "create temp table query_entries (organism text, id int, accession text, version bigint, " +
-                        "accession_version text, metadata jsonb, metadata_zstd bytea, metadata_dict_id int, primary key (organism, id))",
+                        "accession_version text, metadata_zstd bytea, metadata_dict_id int, primary key (organism, id))",
                 )
                 st.execute(
                     "create temp table query_mutation_data (organism text, id int, present_sequences int[], " +
@@ -36,23 +36,40 @@ class ProjectionReaderPostgresTest {
                 val code = MutationCode.encode(0, 21, 4)
                 st.execute(
                     """
-                    insert into query_entries values
-                      ('test', 1, 'A', 1, 'A.1', '{"accessionVersion":"A.1","country":"Ä \"x\"","age":7,
-                        "score":1.25,"date":"2021-03-04","isRevocation":true,"unknownField":{"a":[1]}}'),
-                      ('test', 2, 'B', 1, 'B.1', '{"accessionVersion":"B.1","country":null}'),
-                      ('other', 1, 'C', 1, 'C.1', '{}');
                     insert into query_mutation_data values
                       ('test', 1, '{0,1}', '{$code}', '{0,1,5,1,3,4}', '{"0:10:ACG","1:3:EP*"}');
                     """.trimIndent(),
                 )
             }
-            // records as the projector writes them since V1.42: zstd frames, with and without a dictionary
+            c.prepareStatement("insert into query_entries values (?, ?, ?, 1, ?, ?, null)").use { ps ->
+                StoredMetadataCompressor(null, null).use { compressor ->
+                    listOf(
+                        listOf(
+                            "test",
+                            1,
+                            "A",
+                            """{"accessionVersion":"A.1","country":"Ä \"x\"","age":7,""" +
+                                """"score":1.25,"date":"2021-03-04","isRevocation":true,"unknownField":{"a":[1]}}""",
+                        ),
+                        listOf("test", 2, "B", """{"accessionVersion":"B.1","country":null}"""),
+                        listOf("other", 1, "C", "{}"),
+                    ).forEach { (organism, id, accession, json) ->
+                        ps.setString(1, organism as String)
+                        ps.setInt(2, id as Int)
+                        ps.setString(3, accession as String)
+                        ps.setString(4, "$accession.1")
+                        ps.setBytes(5, compressor.compress((json as String).toByteArray()))
+                        ps.executeUpdate()
+                    }
+                }
+            }
+            // frames with and without a dictionary
             val samples = (0 until 50).map {
                 """{"accessionVersion":"S$it.1","country":"Country $it","age":$it}""".toByteArray()
             }
             val dictionary = StoredMetadata.trainDictionary(samples)!!
             val json = """{"accessionVersion":"D.1","country":"Ä","age":8}""".toByteArray()
-            c.prepareStatement("insert into query_entries values ('test', ?, 'D', 1, 'D.1', null, ?, ?)").use { ps ->
+            c.prepareStatement("insert into query_entries values ('test', ?, 'D', 1, 'D.1', ?, ?)").use { ps ->
                 StoredMetadataCompressor(7, dictionary).use { compressor ->
                     ps.setInt(1, 3)
                     ps.setBytes(2, compressor.compress(json))

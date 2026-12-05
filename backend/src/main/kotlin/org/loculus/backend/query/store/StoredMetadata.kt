@@ -9,20 +9,14 @@ import java.util.concurrent.ConcurrentLinkedQueue
 /**
  * query_entries stores a metadata record as one zstd frame (`metadata_zstd`) of its JSON text, compressed with the
  * organism's metadata dictionary (`metadata_dict_id`, a row of compression_dictionaries; null: no dictionary).
- * Rows written before V1.42, or by a backend running older code, hold the record as jsonb (`metadata`) instead, until
- * the projector rewrites them.
- *
- * [SELECT] reads either form as three columns; [StoredMetadataReader] turns them into the JSON text. The projector
- * clears `metadata` whenever it writes a frame, so a row with jsonb was last written by older code (e.g. after a
- * rollback) and its jsonb wins over a frame left from before.
+ * [SELECT] reads the two columns; [StoredMetadataReader] turns them into the JSON text.
  */
 object StoredMetadata {
-    /** the stored record, as three columns: frame (null if there is jsonb), dictionary id, jsonb as text */
+    /** the stored record, as two columns: frame, dictionary id */
     val SELECT = select("query_entries")
 
     /** like [SELECT], for a query over `query_entries <alias>` */
-    fun select(alias: String) = "case when $alias.metadata is null then $alias.metadata_zstd end, " +
-        "$alias.metadata_dict_id, jsonb_strip_nulls($alias.metadata)::text"
+    fun select(alias: String) = "$alias.metadata_zstd, $alias.metadata_dict_id"
 
     /** compression level of the frames: ~10 µs per record, ~8 % smaller than level 3 with a trained dictionary */
     const val LEVEL = 9
@@ -89,7 +83,7 @@ class StoredMetadataCompressor(val dictionaryId: Int?, dictionary: ByteArray?) :
 }
 
 /**
- * Reads stored metadata records (the three columns of [StoredMetadata.SELECT]) as UTF-8 JSON text. NOT thread-safe:
+ * Reads stored metadata records (the two columns of [StoredMetadata.SELECT]) as UTF-8 JSON text. NOT thread-safe:
  * one per thread / fetch. The text of the last [read] is `bytes[0 until length]`.
  */
 class StoredMetadataReader(dictionaries: ZstdDictionaryCache) : AutoCloseable {
@@ -100,18 +94,12 @@ class StoredMetadataReader(dictionaries: ZstdDictionaryCache) : AutoCloseable {
     var length: Int = 0
         private set
 
-    /** reads the record at columns [column]..[column]+2 of the current row; false if the row has none */
+    /** reads the record at columns [column] and [column]+1 of the current row; false if the row has none */
     fun read(rs: ResultSet, column: Int): Boolean {
-        val frame = rs.getBytes(column)
-        if (frame != null) {
-            val dictionaryId = rs.getInt(column + 1).takeIf { !rs.wasNull() }
-            length = decompressor.decompress(dictionaryId, frame)
-            bytes = decompressor.buffer
-            return true
-        }
-        val text = rs.getString(column + 2) ?: return false
-        bytes = text.toByteArray(Charsets.UTF_8)
-        length = bytes.size
+        val frame = rs.getBytes(column) ?: return false
+        val dictionaryId = rs.getInt(column + 1).takeIf { !rs.wasNull() }
+        length = decompressor.decompress(dictionaryId, frame)
+        bytes = decompressor.buffer
         return true
     }
 

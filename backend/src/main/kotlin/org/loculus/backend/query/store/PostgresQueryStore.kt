@@ -172,8 +172,8 @@ class PostgresQueryStore(
         if (cached != null && System.nanoTime() - cached.measuredAtNanos < RECORD_SIZE_TTL_NANOS) return cached.bytes
         val bytes = withConnection { connection ->
             connection.prepareStatement(
-                "select coalesce(avg(coalesce(pg_column_size(metadata_zstd), pg_column_size(metadata))), 0) from " +
-                    "(select metadata_zstd, metadata from query_entries where organism = ? " +
+                "select coalesce(avg(pg_column_size(metadata_zstd)), 0) from " +
+                    "(select metadata_zstd from query_entries where organism = ? " +
                     "limit $RECORD_SIZE_SAMPLE) s",
             ).use { statement ->
                 statement.setString(1, organism)

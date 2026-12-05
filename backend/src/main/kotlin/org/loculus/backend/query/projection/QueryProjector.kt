@@ -503,8 +503,7 @@ class QueryProjector(
      * rewritten, so an interrupted pass re-triggers and starts over (rewritten rows stay readable: every row names
      * its dictionary).
      *
-     * Rows holding jsonb are skipped: only older code writes them, and then the encoding differs and a full rebuild
-     * runs before any dictionary trigger. Runs inside the projector tick, so no dirty-queue drain overlaps with it.
+     * Runs inside the projector tick, so no dirty-queue drain overlaps with it.
      */
     private fun retrainMetadataDictionary(schema: QuerySchema, reason: RebuildReason) {
         val organism = schema.organism
@@ -564,8 +563,7 @@ class QueryProjector(
         val connection = jdbc()
         return connection.prepareStatement(
             """
-            select id, metadata_zstd, metadata_dict_id, metadata is null and metadata_zstd is not null
-                and metadata_dict_id is distinct from ?
+            select id, metadata_zstd, metadata_dict_id, metadata_dict_id is distinct from ?
             from query_entries
             where organism = ? and id > ?
             order by id

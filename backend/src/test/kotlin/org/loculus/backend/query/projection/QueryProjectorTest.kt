@@ -354,15 +354,17 @@ class QueryProjectorTest(
             }
         }
         assertThat(encoding, equalTo(projectionEncoding(registry.get(DEFAULT_ORGANISM)!!)))
-        // rows and encoding as an older version wrote them: jsonb with all fields (nulls included) but versionStatus,
-        // sequence encoding only
+        // rows and encoding as an older version wrote them: all fields (nulls included) but versionStatus, no
+        // dictionary, sequence encoding only
         val fields = registry.get(DEFAULT_ORGANISM)!!.metadata.map { it.name }
         val legacy = projectedMetadata(DEFAULT_ORGANISM).mapValues { (_, record) ->
             objectMapper.createObjectNode().also { node ->
                 fields.filter { it != "versionStatus" }.forEach { node.set<JsonNode>(it, record[it]) }
             }
         }
-        writeStoredMetadata(legacy) { json -> Triple(null, null, json) }
+        StoredMetadataCompressor(null, null).use { compressor ->
+            writeStoredMetadata(legacy) { json -> compressor.compress(json) to null }
+        }
         sql { c ->
             c.createStatement().use {
                 it.executeUpdate(
@@ -375,10 +377,6 @@ class QueryProjectorTest(
 
         runProjector()
         assertThat(projectedMetadata(DEFAULT_ORGANISM).values.filter { !it.has("versionStatus") }, empty())
-        assertThat(
-            count("select count(*) from query_entries where metadata is not null or metadata_zstd is null"),
-            equalTo(0L),
-        )
         assertProjectionMatchesReleasedData(DEFAULT_ORGANISM)
         // the rebuild trusted the source hashes: no sequence-derived row was rewritten
         assertThat(sequenceRowVersions(), equalTo(rowVersions))
@@ -527,7 +525,7 @@ class QueryProjectorTest(
         stale.put("versionStatus", "STALE")
         StoredMetadataCompressor(null, null).use { compressor ->
             writeStoredMetadata(mapOf("$accession.1" to stale)) { json ->
-                Triple(compressor.compress(json), null, null)
+                compressor.compress(json) to null
             }
         }
         runProjector()
@@ -739,26 +737,22 @@ class QueryProjectorTest(
         }
     }
 
-    /** overwrites stored records: encode returns (frame, dictionary id, jsonb text) for a record's JSON text */
-    private fun writeStoredMetadata(
-        records: Map<String, JsonNode>,
-        encode: (ByteArray) -> Triple<ByteArray?, Int?, ByteArray?>,
-    ) = sql { c ->
-        c.prepareStatement(
-            "update query_entries set metadata_zstd = ?, metadata_dict_id = ?, metadata = ?::jsonb " +
-                "where accession_version = ?",
-        ).use { ps ->
-            for ((accessionVersion, record) in records) {
-                val (frame, dictId, json) = encode(objectMapper.writeValueAsBytes(record))
-                ps.setBytes(1, frame)
-                if (dictId == null) ps.setNull(2, java.sql.Types.INTEGER) else ps.setInt(2, dictId)
-                ps.setString(3, json?.let { String(it) })
-                ps.setString(4, accessionVersion)
-                ps.addBatch()
+    /** overwrites stored records: encode returns (frame, dictionary id) for a record's JSON text */
+    private fun writeStoredMetadata(records: Map<String, JsonNode>, encode: (ByteArray) -> Pair<ByteArray, Int?>) =
+        sql { c ->
+            c.prepareStatement(
+                "update query_entries set metadata_zstd = ?, metadata_dict_id = ? where accession_version = ?",
+            ).use { ps ->
+                for ((accessionVersion, record) in records) {
+                    val (frame, dictId) = encode(objectMapper.writeValueAsBytes(record))
+                    ps.setBytes(1, frame)
+                    if (dictId == null) ps.setNull(2, java.sql.Types.INTEGER) else ps.setInt(2, dictId)
+                    ps.setString(3, accessionVersion)
+                    ps.addBatch()
+                }
+                ps.executeBatch()
             }
-            ps.executeBatch()
         }
-    }
 
     private fun count(query: String): Long = sql { c ->
         c.createStatement().use { st -> st.executeQuery(query).use { rs -> if (rs.next()) rs.getLong(1) else 0 } }
