@@ -40,6 +40,7 @@ disableTaxonomyService: false
 disableRawReadsProcessingService: true
 readOnlyMode: false
 backendExtraJvmOpts: []
+lapisExtraJvmOpts: []
 website:
   websiteConfig:
     enableLoginNavigationItem: true
