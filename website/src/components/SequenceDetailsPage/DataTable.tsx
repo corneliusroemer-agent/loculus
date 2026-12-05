@@ -51,6 +51,9 @@ const DataTableComponent: React.FC<Props> = ({
     const hasReferenceAccession = references.filter((item) => item.insdcAccessionFull !== undefined).length > 0;
 
     const authorSection = dataTableData.table.filter(({ header }) => header.toLowerCase().includes('authors'));
+    const authorSectionRows = authorSection.flatMap(({ rows }) => rows);
+    const authors = dataTableData.topmatter.authors;
+    const hasAuthors = authors !== undefined && authors.length > 0;
     const generalSections = dataTableData.table.filter(
         ({ header }) =>
             !header.toLowerCase().includes('alignment') &&
@@ -69,18 +72,15 @@ const DataTableComponent: React.FC<Props> = ({
             {dataTableData.topmatter.sequenceDisplayName !== undefined && (
                 <div className='pr-6 mb-4 italic'>{dataTableData.topmatter.sequenceDisplayName}</div>
             )}
-            {dataTableData.topmatter.authors !== undefined && dataTableData.topmatter.authors.length > 0 && (
+            {/* The affiliations must still show when the authors field is empty (loculus#6794). */}
+            {(hasAuthors || authorSectionRows.length > 0) && (
                 <div className='pr-6 mb-4'>
-                    <AuthorList authors={dataTableData.topmatter.authors} />
-                    {authorSection
-                        .flatMap(({ rows }) => rows)
-                        .map((entry: TableDataEntry, index: number) => (
-                            <h4 key={index} className='text-sm text-gray-500 mt-1' title={entry.label}>
-                                {typeof entry.value === 'string'
-                                    ? deduplicateSemicolonSeparated(entry.value)
-                                    : entry.value}
-                            </h4>
-                        ))}
+                    {hasAuthors && <AuthorList authors={authors} />}
+                    {authorSectionRows.map((entry: TableDataEntry, index: number) => (
+                        <h4 key={index} className='text-sm text-gray-500 mt-1' title={entry.label}>
+                            {typeof entry.value === 'string' ? deduplicateSemicolonSeparated(entry.value) : entry.value}
+                        </h4>
+                    ))}
                 </div>
             )}
 
