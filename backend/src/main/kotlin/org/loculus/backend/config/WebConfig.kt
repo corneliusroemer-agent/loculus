@@ -16,11 +16,14 @@ class WebConfig(private val backendConfig: BackendConfig) : WebMvcConfigurer {
             .allowedOrigins("*") // Allow requests from any origin
             .allowedMethods("GET", "POST", "PUT", "DELETE", "OPTIONS", "HEAD")
             .allowedHeaders("*")
+            // the website's JavaScript reads the engine's validators: its POST cache revalidates with If-None-Match
+            .exposedHeaders("ETag", "Lapis-Data-Version")
             .maxAge(3600) // Max age of pre-flight requests
     }
 
     override fun addInterceptors(registry: InterceptorRegistry) {
-        registry.addInterceptor(ReadOnlyModeInterceptor(backendConfig))
+        // query engine (LAPIS-compatible) POSTs are reads
+        registry.addInterceptor(ReadOnlyModeInterceptor(backendConfig)).excludePathPatterns("/*/sample/**")
         registry.addInterceptor(OrganismMdcInterceptor())
     }
 

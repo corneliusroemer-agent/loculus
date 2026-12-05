@@ -22,6 +22,11 @@ class SecurityConfig {
     // This is the preconfigured default that we want to wrap in a logger
     private val defaultAccessDeniedHandler = BearerTokenAccessDeniedHandler()
 
+    /** LAPIS-compatible query engine (org.loculus.backend.query.api): public reads via GET and POST */
+    private val queryEngineEndpoints = arrayOf(
+        "/*/sample/**",
+    )
+
     private val debugEndpoints = arrayOf(
         "/debug/*",
     )
@@ -46,6 +51,8 @@ class SecurityConfig {
                 "/api-docs.yaml/**",
                 "/swagger-ui/**",
             ).permitAll()
+            auth.requestMatchers(HttpMethod.GET, *queryEngineEndpoints).permitAll()
+            auth.requestMatchers(HttpMethod.POST, *queryEngineEndpoints).permitAll()
             auth.requestMatchers(HttpMethod.OPTIONS).permitAll()
             v1AccessRules(auth)
             v0AccessRules(auth)
