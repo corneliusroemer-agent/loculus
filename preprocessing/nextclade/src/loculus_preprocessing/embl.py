@@ -37,11 +37,20 @@ PREMATURE_STOP_NOTE = (
 )
 
 
+# INSDC missing-value term for /geo_loc_name
+MISSING_COUNTRY_PLACEHOLDER = "missing"
+
+
 def get_country(metadata: ProcessedMetadata, config: Config) -> str:
-    country: str = str(metadata.get(config.embl.country_property, "Unknown"))
-    admin_levels = config.embl.admin_level_properties
-    admin: str = ", ".join([metadata.get(level) for level in admin_levels if metadata.get(level)])  # type: ignore
-    return f"{country}: {admin}" if admin else country
+    country = metadata.get(config.embl.country_property)
+    if country is None or not str(country).strip():
+        return MISSING_COUNTRY_PLACEHOLDER
+    admin = ", ".join(
+        str(value)
+        for value in map(metadata.get, config.embl.admin_level_properties)
+        if value is not None and str(value).strip()
+    )
+    return f"{country}: {admin}" if admin else str(country)
 
 
 def get_description(

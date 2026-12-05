@@ -37,6 +37,7 @@ from loculus_preprocessing.datatypes import (
 from loculus_preprocessing.embl import (
     PREMATURE_STOP_NOTE,
     create_flatfile,
+    get_country,
     get_seq_features,
     reformat_authors_from_loculus_to_embl_style,
 )
@@ -1425,6 +1426,20 @@ def test_reformat_authors_from_loculus_to_embl_style():
     result_extended = reformat_authors_from_loculus_to_embl_style(extended_latin_authors)
     desired_result_extended = "Perez J., Bailley F., Moller A., Walesa L."
     assert result_extended == desired_result_extended
+
+
+def test_get_country_uses_missing_placeholder_for_null_country():
+    config = Config()
+    assert get_country({"geoLocCountry": "Canada", "geoLocAdmin1": "Ontario"}, config) == (
+        "Canada: Ontario"
+    )
+    assert get_country({"geoLocCountry": "Canada"}, config) == "Canada"
+    for metadata in (
+        {"geoLocCountry": None, "geoLocAdmin1": "Ontario"},
+        {"geoLocCountry": "  "},
+        {},
+    ):
+        assert get_country(metadata, config) == "missing"  # type: ignore[arg-type]
 
 
 def test_get_seq_features_translates_minus_strand_cds_correctly():

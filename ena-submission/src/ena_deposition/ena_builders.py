@@ -253,7 +253,7 @@ def get_authors(authors: str) -> str | None:
     return formatted_authors
 
 
-# INSDC/ENA vocabulary for a missing value (ERC000033 accepts it for the country field)
+# INSDC missing-value term for /geo_loc_name
 MISSING_COUNTRY_PLACEHOLDER = "missing"
 
 
