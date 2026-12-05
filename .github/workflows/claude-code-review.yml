@@ -98,7 +98,8 @@ jobs:
           EXECUTION_FILE: ${{ steps.review.outputs.execution_file }}
           PR: ${{ github.event.pull_request.number }}
         run: |
-          jq --arg pr "$PR" '[.[] | select(.type == "result")] | last | {pr: ($pr | tonumber), num_turns, duration_ms, total_cost_usd, usage, modelUsage, permission_denials: (.permission_denials | length), subtype}' "$EXECUTION_FILE" > review-usage.json
+          jq --arg pr "$PR" '[.[] | select(.type == "result")] | last | {pr: ($pr | tonumber), num_turns, duration_ms, total_cost_usd, usage, modelUsage, permission_denials: (.permission_denials | length), subtype, error: (if .is_error then .result else null end)}' "$EXECUTION_FILE" > review-usage.json
+          jq -r 'select(.error != null) | "::error::Claude: \(.error)"' review-usage.json
           jq -r '"### Claude review usage\n\n| PR | turns | minutes | cost (USD, list price) | input tokens | cache read | cache write | output tokens |\n|---|---|---|---|---|---|---|---|\n| #\(.pr) | \(.num_turns) | \(.duration_ms / 60000 * 10 | round / 10) | \(.total_cost_usd * 100 | round / 100) | \(.usage.input_tokens) | \(.usage.cache_read_input_tokens) | \(.usage.cache_creation_input_tokens) | \(.usage.output_tokens) |"' review-usage.json >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload usage
