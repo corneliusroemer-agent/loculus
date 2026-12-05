@@ -1,6 +1,11 @@
 ---
+import jsonwebtoken from 'jsonwebtoken';
+
+import { ApiAccess } from './ApiAccess.tsx';
 import { ListOfGroupsOfUser } from './ListOfGroupsOfUser.tsx';
+import { getRuntimeConfig } from '../../config';
 import BaseLayout from '../../layouts/BaseLayout.astro';
+import { authenticationApiDocsUrl } from '../../pages/api-documentation/authenticationApiDocsUrl';
 import { routes } from '../../routes/routes';
 import { GroupManagementClient } from '../../services/groupManagementClient';
 import { KeycloakClientManager } from '../../utils/KeycloakClientManager';
@@ -22,6 +27,10 @@ const keycloakLogoutUrl = keycloakClient!.endSessionUrl({
     post_logout_redirect_uri: logoutUrl.href, // eslint-disable-line @typescript-eslint/naming-convention
 });
 const accountPageUrl = await getUrlForKeycloakAccountPage();
+const decodedToken = jsonwebtoken.decode(accessToken);
+const tokenExpiresAt =
+    typeof decodedToken === 'object' && typeof decodedToken?.exp === 'number' ? decodedToken.exp : undefined;
+const backendUrl = getRuntimeConfig().public.backendUrl;
 const groupOfUsersResult = await GroupManagementClient.create().getGroupsOfUser(accessToken);
 ---
 
@@ -79,5 +88,13 @@ const groupOfUsersResult = await GroupManagementClient.create().getGroupsOfUser(
                 Create a new submitting group
             </a>
         </div>
+        <div class='font-bold mt-12 text-lg mb-2 text-primary-700'>API access</div>
+        <ApiAccess
+            client:load
+            accessToken={accessToken}
+            expiresAt={tokenExpiresAt}
+            backendUrl={backendUrl}
+            docsUrl={authenticationApiDocsUrl}
+        />
     </div>
 </BaseLayout>
