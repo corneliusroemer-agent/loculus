@@ -1625,30 +1625,6 @@ class InMemoryOrganismIndex(override val schema: QuerySchema, initialCapacity: I
     /** for diagnostics and benchmarks */
     internal fun sequenceIndex(index: Int): SequenceIndex = sequence(index)
 
-    /** per sequence: number of mutation bitmaps, their containers, and missing runs */
-    fun structureStats(): Map<String, List<Long>> = lock.read {
-        sequences.filterNotNull().associate { seq ->
-            var bitmaps = 0L
-            var containers = 0L
-            for (perSymbol in seq.mutations) {
-                perSymbol?.forEach { bm ->
-                    if (bm != null) {
-                        bitmaps++
-                        containers += bm.containerPointer.let { p ->
-                            var c = 0L
-                            while (p.container != null) {
-                                c++
-                                p.advance()
-                            }
-                            c
-                        }
-                    }
-                }
-            }
-            seq.schema.name to listOf(bitmaps, containers, seq.missing.table.runCount)
-        }
-    }
-
     /** entries whose stored accessionVersion is not accession.version (expected 0; see [AccessionVersionColumn]) */
     fun accessionVersionExceptions(): Int = lock.read {
         columns.sumOf { (it as? AccessionVersionColumn)?.exceptionCount ?: 0 }

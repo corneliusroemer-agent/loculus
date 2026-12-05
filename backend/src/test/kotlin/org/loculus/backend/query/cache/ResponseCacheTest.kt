@@ -149,8 +149,8 @@ class ResponseCacheTest {
         // k0 (1 ms) is on disk; hits raise its frequency until it beats memory's weakest entry
         repeat(10) { read(cache.lookup(key("k0"))) }
         assertThat(count("loculus.query.cache.promotions") >= 1.0, equalTo(true))
-        assertThat(cache.memory.peek(key("k0")), notNullValue())
-        assertThat(cache.disk.peek(key("k0")), nullValue())
+        assertThat(cache.memory.hit(key("k0")), notNullValue())
+        assertThat(cache.disk.hit(key("k0")), nullValue())
         assertThat(cache.memory.usedBytes() <= 22_000, equalTo(true))
     }
 

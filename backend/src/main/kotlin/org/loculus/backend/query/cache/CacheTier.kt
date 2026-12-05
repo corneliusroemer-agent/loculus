@@ -88,8 +88,6 @@ class CacheTier(val name: String, val budgetBytes: Long, val maxEntryBytes: Long
         entry
     }
 
-    fun peek(key: CacheKey): TierEntry? = synchronized(lock) { entries[key.id]?.takeIf { it.ready } }
-
     fun admit(candidate: TierEntry): Admission = synchronized(lock) {
         if (!enabled) return Admission.Rejected("disabled")
         if (candidate.size > maxEntryBytes) return Admission.Rejected("too_large")
