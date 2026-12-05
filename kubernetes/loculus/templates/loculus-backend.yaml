@@ -91,6 +91,12 @@ spec:
             - "--management.endpoint.prometheus.enabled=true"
             - "--management.endpoints.web.exposure.include=health,prometheus"
             {{- end }}
+            {{- if .Values.runDevelopmentMainDatabase }}
+            # The development database has no volume: if its pod is recreated it comes back empty, and
+            # Flyway only runs at startup. Fail liveness then, so the backend restarts and migrates again.
+            - "--loculus.liveness-requires-schema=true"
+            - "--management.endpoint.health.group.liveness.include=livenessState,databaseSchema"
+            {{- end }}
             {{- if .Values.backendExtraArgs }}
               {{- .Values.backendExtraArgs | toYaml | nindent 12 }}
             {{- end }}
