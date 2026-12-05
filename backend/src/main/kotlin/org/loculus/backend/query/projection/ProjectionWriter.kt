@@ -178,16 +178,15 @@ class ProjectionWriter(private val schema: QuerySchema) {
                 accession = excluded.accession,
                 version = excluded.version,
                 accession_version = excluded.accession_version,
-                metadata = null,
                 metadata_zstd = excluded.metadata_zstd,
                 metadata_dict_id = excluded.metadata_dict_id,
                 data_use_terms_restricted = excluded.data_use_terms_restricted,
                 source_hash = excluded.source_hash
-            where (t.accession, t.version, t.accession_version, t.metadata, t.metadata_zstd, t.metadata_dict_id,
+            where (t.accession, t.version, t.accession_version, t.metadata_zstd, t.metadata_dict_id,
                     t.data_use_terms_restricted, t.source_hash)
                 is distinct from
-                (excluded.accession, excluded.version, excluded.accession_version, null::jsonb,
-                    excluded.metadata_zstd, excluded.metadata_dict_id, excluded.data_use_terms_restricted,
+                (excluded.accession, excluded.version, excluded.accession_version, excluded.metadata_zstd,
+                    excluded.metadata_dict_id, excluded.data_use_terms_restricted,
                     excluded.source_hash)
             returning t.id
             """.trimIndent(),

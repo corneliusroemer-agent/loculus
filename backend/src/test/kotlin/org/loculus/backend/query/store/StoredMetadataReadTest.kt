@@ -1,7 +1,5 @@
 package org.loculus.backend.query.store
 
-import com.fasterxml.jackson.databind.ObjectMapper
-import com.fasterxml.jackson.databind.node.ObjectNode
 import org.hamcrest.MatcherAssert.assertThat
 import org.hamcrest.Matchers.containsString
 import org.hamcrest.Matchers.equalTo
@@ -19,8 +17,7 @@ import java.sql.Types
 
 /**
  * Every metadata read path of [PostgresQueryStore] on the real (migrated) query_entries table, over every stored form:
- * zstd frames with and without a dictionary, and jsonb as written before V1.42 (with JSON nulls or missing keys), also
- * next to a stale frame. All read the same.
+ * zstd frames with and without a dictionary. All read the same.
  */
 @EndpointTest(
     properties = [
@@ -48,35 +45,22 @@ class StoredMetadataReadTest(
         sql { c ->
             c.createStatement().use { it.execute("truncate query_entries") }
             c.prepareStatement(
-                "insert into query_entries (organism, id, accession, version, accession_version, metadata, " +
-                    "metadata_zstd, metadata_dict_id) values (?, ?, ?, 1, ?, ?::jsonb, ?, ?)",
+                "insert into query_entries (organism, id, accession, version, accession_version, " +
+                    "metadata_zstd, metadata_dict_id) values (?, ?, ?, 1, ?, ?, ?)",
             ).use { ps ->
-                fun insert(id: Int, jsonb: String?, frame: ByteArray?, dict: Int?) {
+                fun insert(id: Int, frame: ByteArray, dict: Int?) {
                     ps.setString(1, ORGANISM)
                     ps.setInt(2, id)
                     ps.setString(3, "A$id")
                     ps.setString(4, "A$id.1")
-                    ps.setString(5, jsonb)
-                    ps.setBytes(6, frame)
-                    if (dict == null) ps.setNull(7, Types.INTEGER) else ps.setInt(7, dict)
+                    ps.setBytes(5, frame)
+                    if (dict == null) ps.setNull(6, Types.INTEGER) else ps.setInt(6, dict)
                     ps.addBatch()
                 }
                 records.forEachIndexed { i, json ->
                     val base = 10 * i
-                    insert(base + 1, null, withDictionary.compress(json.toByteArray()), dictId)
-                    insert(base + 2, null, withoutDictionary.compress(json.toByteArray()), null)
-                    insert(base + 3, json, null, null)
-                    // V1.36 form: every field, nulls included
-                    val withNulls = mapper.readTree(json) as ObjectNode
-                    FIELDS.filter { !withNulls.has(it) }.forEach { withNulls.putNull(it) }
-                    insert(base + 4, withNulls.toString(), null, null)
-                    // jsonb written by older code (e.g. after a rollback) next to a frame from before: jsonb wins
-                    insert(
-                        base + 5,
-                        json,
-                        withDictionary.compress("""{"accessionVersion":"STALE"}""".toByteArray()),
-                        dictId,
-                    )
+                    insert(base + 1, withDictionary.compress(json.toByteArray()), dictId)
+                    insert(base + 2, withoutDictionary.compress(json.toByteArray()), null)
                 }
                 ps.executeBatch()
             }
@@ -92,7 +76,7 @@ class StoredMetadataReadTest(
             listOf("A.1", null, "7", "1.5", "false", """{"a":[1,null]}""", null),
             listOf("C.1", "Ä \"CH\"", null, null, null, null, LONG),
         )
-        val ids = intArrayOf(1, 2, 3, 4, 5, 11, 12, 13, 14, 15)
+        val ids = intArrayOf(1, 2, 11, 12)
         val expectedRows = ids.map { expected[it / 10] }
 
         assertThat(store.readMetadataFields(ORGANISM, ids, fields).map { it.toList() }, equalTo(expectedRows))
@@ -138,7 +122,6 @@ class StoredMetadataReadTest(
     private companion object {
         const val ORGANISM = "dummyOrganism"
         val FIELDS = listOf("accessionVersion", "country", "age", "score", "flag", "nested", "long")
-        val mapper = ObjectMapper()
         val LONG = (1..3000).joinToString("") { (it * 7919 % 97).toString() }
     }
 }

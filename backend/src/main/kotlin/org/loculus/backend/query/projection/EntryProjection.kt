@@ -202,7 +202,7 @@ class EntryProjector(
         const val PROJECTION_VERSION = 1
 
         /**
-         * bump when the stored form of query_entries.metadata changes: the projection encoding changes, and the
+         * bump when the stored form of the metadata records (query_entries.metadata_zstd) changes: the projection encoding changes, and the
          * projector rewrites every entry's metadata (see [projectionEncoding])
          */
         const val METADATA_FORMAT_VERSION = 3
