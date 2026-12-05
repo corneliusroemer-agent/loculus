@@ -8,3 +8,6 @@ PP_004EBGT.1	PP_004EBGT.1
 PP_000XTYF.2	PP_000XTYF.2		
 # Organism plus runs, no Pathoplexus record (no diff)
 SRR22321686		mpox	SRR22321686
+# Dengue: four serotype references; reads pick their serotype
+PP_005QPJN.1	PP_005QPJN.1		
+PP_006BKGP.1	PP_006BKGP.1		

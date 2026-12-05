@@ -4,7 +4,7 @@ A small Snakemake workflow that takes the raw reads attached to a Pathoplexus/Lo
 
 - fastp QC report and trimmed reads (trimmed reads are temporary);
 - reads mapped to the organism's reference (minimap2 `sr` for short reads, `map-ont` for Nanopore), sorted BAM + index;
-- a depth-capped BAM (~200x mean) small enough to download and open in IGV or igv.js;
+- a downsampled BAM (~200x per 500 bp window, low-coverage windows kept whole) small enough to download and open in IGV or igv.js;
 - per-base depth (`samtools depth -a`), `samtools coverage` summary and a coverage plot;
 - a read-based consensus (`samtools consensus`, simple mode, depth >= 10, 75% agreement, MAPQ/BQ >= 20; N below that);
 - the differences between that consensus and the submitted assembly, in submitted coordinates, split into real disagreements (SNPs, indels) and ambiguity (N on one side);

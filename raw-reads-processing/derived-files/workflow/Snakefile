@@ -56,7 +56,9 @@ rule download:
         mkdir -p {output}
         i=1
         for u in $(python -c 'import json,sys; print(" ".join(json.load(open(sys.argv[1]))["read_urls"]))' {input}); do
-          curl -sSfL --retry 3 --max-time 3600 -o {output}/R$i.fastq.gz "$u"
+          # ENA's HTTPS endpoint for ftp.sra.ebi.ac.uk is not always reachable; fall back to HTTP.
+          curl -sSfL --retry 3 --max-time 3600 -o {output}/R$i.fastq.gz "$u" \
+            || curl -sSfL --retry 3 --max-time 3600 -o {output}/R$i.fastq.gz "${{u/#https:/http:}}"
           i=$((i+1))
         done
         """
@@ -81,7 +83,7 @@ rule trim:
             --detect_adapter_for_pe -j {output.json} -h {output.html} 2> results/{wildcards.s}/fastp.log
         elif python -c 'import json,sys; sys.exit(0 if json.load(open(sys.argv[1]))["long_reads"] else 1)' {input.info}; then
           # fastp's short-read model does not fit long reads; pass them through with stats only.
-          ln -s $(realpath {input.reads}/R1.fastq.gz) {output.reads}/R1.fastq.gz
+          cp {input.reads}/R1.fastq.gz {output.reads}/R1.fastq.gz
           fastp -w {threads} -i {input.reads}/R1.fastq.gz -o /dev/null -A -G -Q -L -j {output.json} -h {output.html} 2> results/{wildcards.s}/fastp.log
         else
           fastp -w {threads} -i {input.reads}/R1.fastq.gz -o {output.reads}/R1.fastq.gz \
@@ -162,17 +164,24 @@ rule view_bam:
     # Depth-capped copy for viewers: a full BAM of a few thousand-fold amplicon run is hundreds of MB.
     input:
         bam="work/{s}/aligned.bam",
-        coverage="results/{s}/coverage.tsv",
+        depth="results/{s}/depth.tsv.gz",
     output:
         bam="results/{s}/view.bam",
         bai="results/{s}/view.bam.bai",
-    params: view_depth=VIEW_DEPTH
+        windows=temp("work/{s}/windows.txt"),
+    params: view_depth=VIEW_DEPTH, window=500
     benchmark: "results/{s}/bench/view_bam.tsv"
     shell:
         """
-        frac=$(awk -v t={params.view_depth} 'NR>1 {{b+=$5*$3; l+=$3}} END {{m=b/l; f=(m>t)?t/m:1; printf "%.4f", f}}' {input.coverage})
-        # Mean-depth sampling keeps low-coverage regions sparse too; fine for a quick look.
-        if [ "$frac" = "1.0000" ]; then cp {input.bam} {output.bam}; else samtools view -b -s 42$(echo $frac | cut -c2-) -o {output.bam} {input.bam}; fi
+        # Mean depth per 500 bp window; a read is kept with probability view_depth / depth
+        # of the window it starts in, so low-coverage regions keep all their reads.
+        zcat {input.depth} | awk -v W={params.window} '{{k=$1" "int(($2-1)/W); s[k]+=$3; n[k]++}} END {{for (k in s) print k, s[k]/n[k]}}' > {output.windows}
+        samtools view -h {input.bam} \
+          | awk -v t={params.view_depth} -v W={params.window} 'BEGIN {{srand(42)}}
+              NR==FNR {{d[$1" "$2]=$3; next}}
+              /^@/ {{print; next}}
+              {{m=d[$3" "int(($4-1)/W)]; if (m<=t || rand()<t/m) print}}' {output.windows} - \
+          | samtools view -b -o {output.bam} -
         samtools index {output.bam}
         """
 

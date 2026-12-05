@@ -1,0 +1,9 @@
+sample	accession	organism	read_source	instrument	reads_before	bases_before	mapping_rate	mean_depth	consensus_n_fraction	snp	ins	del	ambiguous	reads_resolve_submitted_n	reads_lack_submitted_base	bam_full_mb	bam_view_mb	cpu_wall_s_total	max_rss_mb
+PP_0083WS5.1	PP_0083WS5.1	mpox	pathoplexus-file-upload	Illumina iSeq 100	6321520	1005121680	0.992	4741.4	0.0465	0	1	1	1044	1022	22	191.8	9.5	92	3210
+PP_0083WT3.1	PP_0083WT3.1	mpox	pathoplexus-file-upload	Illumina iSeq 100	6423360	1021314240	0.993	4788.7	0.0939	0	1	0	1317	1288	29	192.6	8.4	151	2581
+PP_007NAUH.1	PP_007NAUH.1	mpox	ena:ERR16986949	GridION	57391	28700549	0.907	107.2	0.1013	1	0	24	2912	0	2912	22.7	21.3	81	1120
+PP_004EBGT.1	PP_004EBGT.1	mpox	ena:ERR16007383	NextSeq 550	604162	80600473	0.996	407.8	0.0804	0	1	1	22	1	21	37.7	16.6	112	435
+PP_000XTYF.2	PP_000XTYF.2	mpox	ena:SRR24016861	Illumina NovaSeq 6000	75454	10591080	0.990	53.0	0.0615	0	2	1	80	9	71	2.6	2.6	65	47
+SRR22321686	None	mpox	ena:SRR22321686	Illumina MiSeq	2844840	344338034	0.984	1706.3	0.0419	0	0	0	0	0	0	187.1	24.1	108	1474
+PP_005QPJN.1	PP_005QPJN.1	dengue	ena:DRR161065	Illumina MiniSeq	134134	14464996	0.474	201.1	0.0002	0	0	0	2	0	2	4.1	1.1	6	938
+PP_006BKGP.1	PP_006BKGP.1	dengue	ena:SRR26667203	NextSeq 1000	921994	190834076	0.709	3226.8	0.0284	1	0	0	158	0	158	17.6	0.4	41	594

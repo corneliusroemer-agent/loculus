@@ -11,9 +11,10 @@ import urllib.parse
 import urllib.request
 
 LAPIS = "https://lapis.pathoplexus.org"
+# All Pathoplexus organisms (2026-12); pass --organism for other Loculus instances.
 ORGANISMS = [
-    "mpox", "ebola-sudan", "ebola-zaire", "west-nile", "cchf", "hmpv",
-    "rsv-a", "rsv-b", "measles",
+    "mpox", "dengue", "rsv-a", "rsv-b", "measles", "hmpv", "west-nile", "ebola-zaire",
+    "ebola-sudan", "ebola-bdbv", "marburg", "cchf", "andv", "zika", "chikungunya", "yellow-fever",
 ]
 LONG_READ_WORDS = ("nanopore", "minion", "gridion", "promethion", "pacbio", "sequel")
 
