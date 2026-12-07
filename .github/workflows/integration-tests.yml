@@ -85,7 +85,11 @@ jobs:
         run: |
           # Rootless Docker on the agentbox runner: kubelet needs KubeletInUserNamespace.
           # deploy.py then finds the cluster and only installs the secret generator.
-          k3d cluster create testCluster --agents 1 \
+          registry_args=()
+          if [[ -n "${AGENTBOX_K3D_REGISTRY_CONFIG:-}" ]]; then
+            registry_args=(--registry-config "$AGENTBOX_K3D_REGISTRY_CONFIG")  # local pull-through cache
+          fi
+          k3d cluster create testCluster --agents 1 "${registry_args[@]}" \
             -p "0.0.0.0:3000:30081@agent:0" -p "0.0.0.0:8079:30082@agent:0" -p "0.0.0.0:8080:80@loadbalancer" \
             -p "0.0.0.0:5432:30432@agent:0" -p "0.0.0.0:8083:30083@agent:0" -p "0.0.0.0:8084:30084@agent:0" \
             --k3s-arg "--kubelet-arg=feature-gates=KubeletInUserNamespace=true@server:*" \
