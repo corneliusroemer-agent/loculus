@@ -5,6 +5,10 @@ on:
 jobs:
   bench:
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        n: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       - uses: actions/checkout@v7
-      - run: for i in 1 2 3; do bash .github/perf/cpubench.sh; done
+      - run: lscpu | grep -E 'Model name|Thread\(s\) per core|Core\(s\) per socket|^CPU\(s\)'
+      - run: for i in 1 2; do bash .github/perf/cpubench.sh; done
