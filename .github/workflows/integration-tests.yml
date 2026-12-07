@@ -94,6 +94,9 @@ jobs:
             -p "0.0.0.0:5432:30432@agent:0" -p "0.0.0.0:8083:30083@agent:0" -p "0.0.0.0:8084:30084@agent:0" \
             --k3s-arg "--kubelet-arg=feature-gates=KubeletInUserNamespace=true@server:*" \
             --k3s-arg "--kubelet-arg=feature-gates=KubeletInUserNamespace=true@agent:*"
+          # Helm fails with "the server is currently unable to handle the request" until every API
+          # group (metrics-server's included) is served; a fast cluster start reaches Helm before that.
+          timeout 180 bash -c 'until kubectl api-resources >/dev/null 2>&1; do sleep 3; done'
           ./deploy.py --verbose cluster --bind-all
       - name: Deploy with Helm
         run: |
