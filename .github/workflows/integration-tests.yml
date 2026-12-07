@@ -104,16 +104,28 @@ jobs:
     env:
       # Images are built upstream only; deploy the base commit's
       sha: ${{ github.event.pull_request.base.sha || github.sha }}
+      upstream: https://github.com/loculus-project/loculus
       wait_timeout: ${{ github.ref == 'refs/heads/main' && 900 || 600 }}
     steps:
-      - name: Shorten sha
-        run: echo "sha=${sha::7}" >> $GITHUB_ENV
       - name: Get runner IP
         run: curl -4 ifconfig.me
       - name: Collect Workflow Telemetry
         uses: ycfreeman/workflow-telemetry-action@cad169ff11f718319d5468b0a67a238db000ef3f
       - name: Checkout repository
         uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          filter: blob:none
+      - name: Images to deploy
+        run: |
+          # Outside pull requests this fork's own commits have no images: deploy the newest
+          # upstream main commit this one contains
+          if [[ $GITHUB_EVENT_NAME != pull_request ]]; then
+            git fetch -q --filter=blob:none "$upstream" main
+            sha=$(git merge-base HEAD FETCH_HEAD)
+          fi
+          echo "deploying images of ${sha::7}"
+          echo "sha=${sha::7}" >> $GITHUB_ENV
       - name: Install k3d
         run: |
           for i in {1..5}; do
