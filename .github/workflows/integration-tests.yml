@@ -88,6 +88,11 @@ jobs:
           registry_args=()
           if [[ -n "${AGENTBOX_K3D_REGISTRY_CONFIG:-}" ]]; then
             registry_args=(--registry-config "$AGENTBOX_K3D_REGISTRY_CONFIG")  # local pull-through cache
+            # Keep each node's containerd image store across runs: pulling and unpacking ~3 GB of images
+            # is the CPU-heaviest part of the deploy on this runner.
+            for node in server:0 agent:0; do
+              registry_args+=(-v "/home/ghrunner/k3d-containerd/${node/:/-}:/var/lib/rancher/k3s/agent/containerd@${node}")
+            done
           fi
           k3d cluster create testCluster --agents 1 "${registry_args[@]}" \
             -p "0.0.0.0:3000:30081@agent:0" -p "0.0.0.0:8079:30082@agent:0" -p "0.0.0.0:8080:80@loadbalancer" \
