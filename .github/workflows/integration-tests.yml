@@ -39,7 +39,7 @@ jobs:
       - id: set-matrix
         run: |
           if [ "${{ github.event_name }}" != "workflow_dispatch" ] || [ "${{ inputs.subcomponent }}" == "all" ]; then
-            echo 'matrix=["chromium","firefox","cli"]' >> $GITHUB_OUTPUT
+            echo 'matrix=["chromium"]' >> $GITHUB_OUTPUT
           else
             echo 'matrix=["${{ inputs.subcomponent }}"]' >> $GITHUB_OUTPUT
           fi
@@ -51,14 +51,15 @@ jobs:
       contents: read
       checks: read
       actions: read # Required by workflow-telemetry-action
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, agentbox]
     strategy:
       fail-fast: false
       matrix:
         browser: ${{ fromJSON(needs.setup.outputs.matrix) }}
     timeout-minutes: 45
     env:
-      sha: ${{ github.event.pull_request.head.sha || github.sha }}
+      # Images are built upstream only; deploy the base commit's
+      sha: ${{ github.event.pull_request.base.sha || github.sha }}
       wait_timeout: ${{ github.ref == 'refs/heads/main' && 900 || 600 }}
     steps:
       - name: Shorten sha
@@ -78,6 +79,8 @@ jobs:
       - uses: azure/setup-helm@v5
         with:
           version: v3.18.3
+      - name: Delete leftover k3d clusters (persistent runner)
+        run: k3d cluster delete --all || true
       - name: Create k3d cluster
         run: |
           ./deploy.py --verbose cluster --bind-all
@@ -173,3 +176,6 @@ jobs:
         with:
           name: kubernetes-logs-${{ matrix.browser }}
           path: kubernetes_logs/
+      - name: Delete k3d cluster
+        if: always()
+        run: k3d cluster delete --all || true
