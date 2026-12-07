@@ -1,0 +1,10 @@
+name: perf cpubench
+on:
+  push:
+    branches: [ci-gh-perf]
+jobs:
+  bench:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: for i in 1 2 3; do bash .github/perf/cpubench.sh; done
