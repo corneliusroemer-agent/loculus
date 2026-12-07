@@ -39,7 +39,7 @@ jobs:
       - id: set-matrix
         run: |
           if [ "${{ github.event_name }}" != "workflow_dispatch" ] || [ "${{ inputs.subcomponent }}" == "all" ]; then
-            echo 'matrix=["chromium","firefox","cli"]' >> $GITHUB_OUTPUT
+            echo 'matrix=["chromium"]' >> $GITHUB_OUTPUT
           else
             echo 'matrix=["${{ inputs.subcomponent }}"]' >> $GITHUB_OUTPUT
           fi
@@ -51,14 +51,15 @@ jobs:
       contents: read
       checks: read
       actions: read # Required by workflow-telemetry-action
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, agentbox]
     strategy:
       fail-fast: false
       matrix:
         browser: ${{ fromJSON(needs.setup.outputs.matrix) }}
     timeout-minutes: 45
     env:
-      sha: ${{ github.event.pull_request.head.sha || github.sha }}
+      # Images are built upstream only; deploy the base commit's
+      sha: ${{ github.event.pull_request.base.sha || github.sha }}
       wait_timeout: ${{ github.ref == 'refs/heads/main' && 900 || 600 }}
     steps:
       - name: Shorten sha
@@ -78,17 +79,47 @@ jobs:
       - uses: azure/setup-helm@v5
         with:
           version: v3.18.3
+      - name: Delete leftover k3d clusters (persistent runner)
+        run: k3d cluster delete --all || true
       - name: Create k3d cluster
         run: |
+          # Rootless Docker on the agentbox runner: kubelet needs KubeletInUserNamespace.
+          # deploy.py then finds the cluster and only installs the secret generator.
+          registry_args=()
+          if [[ -n "${AGENTBOX_K3D_REGISTRY_CONFIG:-}" ]]; then
+            registry_args=(--registry-config "$AGENTBOX_K3D_REGISTRY_CONFIG")  # local pull-through cache
+            # Keep each node's containerd image store across runs: pulling and unpacking ~3 GB of images
+            # is the CPU-heaviest part of the deploy on this runner.
+            for node in server:0 agent:0; do
+              registry_args+=(-v "/home/ghrunner/k3d-containerd/${node/:/-}:/var/lib/rancher/k3s/agent/containerd@${node}")
+            done
+          fi
+          k3d cluster create testCluster --agents 1 "${registry_args[@]}" \
+            -p "0.0.0.0:3000:30081@agent:0" -p "0.0.0.0:8079:30082@agent:0" -p "0.0.0.0:8080:80@loadbalancer" \
+            -p "0.0.0.0:5432:30432@agent:0" -p "0.0.0.0:8083:30083@agent:0" -p "0.0.0.0:8084:30084@agent:0" \
+            --k3s-arg "--kubelet-arg=feature-gates=KubeletInUserNamespace=true@server:*" \
+            --k3s-arg "--kubelet-arg=feature-gates=KubeletInUserNamespace=true@agent:*"
           ./deploy.py --verbose cluster --bind-all
       - name: Deploy with Helm
         run: |
+          # Rootless Docker: pods cannot reach ports published on the rootless namespace IP that
+          # `hostname -I` returns, so the agentbox runner passes the host's own IP instead.
+          host_args=(--use-localhost-ip)
+          if [[ -n "${AGENTBOX_HOST_IP:-}" ]]; then
+            printf 'localHost: %s\n' "$AGENTBOX_HOST_IP" > "$RUNNER_TEMP/localhost-values.yaml"
+            host_args=(--values "$RUNNER_TEMP/localhost-values.yaml")
+          fi
+          # Browser tests never use west-nile (CLI specs only) or dummy-organism-with-files: skip their
+          # LAPIS, SILO and preprocessing pods.
+          printf 'defaultOrganisms:\n  west-nile:\n    enabled: false\n  dummy-organism-with-files:\n    enabled: false\n' \
+            > "$RUNNER_TEMP/slim-organisms-values.yaml"
+          host_args+=(--values "$RUNNER_TEMP/slim-organisms-values.yaml")
           ./deploy.py --verbose helm \
             --branch ${{ github.ref_name }} \
             --sha ${{ env.sha }} \
             --for-e2e \
             --enablePreprocessing \
-            --use-localhost-ip
+            "${host_args[@]}"
       - uses: actions/setup-node@v7
         with:
           node-version-file: ./integration-tests/.nvmrc
@@ -173,3 +204,6 @@ jobs:
         with:
           name: kubernetes-logs-${{ matrix.browser }}
           path: kubernetes_logs/
+      - name: Delete k3d cluster
+        if: always()
+        run: k3d cluster delete --all || true

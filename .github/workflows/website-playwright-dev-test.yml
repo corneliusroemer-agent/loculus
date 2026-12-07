@@ -16,7 +16,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   test:
-    runs-on: ${{ matrix.os }}
+    runs-on: [self-hosted, agentbox]
     timeout-minutes: 15
     strategy:
       matrix:
