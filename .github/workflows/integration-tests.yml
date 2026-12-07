@@ -51,7 +51,7 @@ jobs:
       contents: read
       checks: read
       actions: read # Required by workflow-telemetry-action
-    runs-on: [self-hosted, agentbox]
+    runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
@@ -59,7 +59,7 @@ jobs:
     timeout-minutes: 45
     env:
       # Images are built upstream only; deploy the base commit's
-      sha: ${{ github.event.pull_request.base.sha || github.sha }}
+      sha: 55e8bf0eb6141ad1e972f91217b8b12cb2bb49cd  # perf experiment: same images as the agentbox runs
       wait_timeout: ${{ github.ref == 'refs/heads/main' && 900 || 600 }}
     steps:
       - name: Shorten sha
@@ -70,6 +70,12 @@ jobs:
         uses: ycfreeman/workflow-telemetry-action@cad169ff11f718319d5468b0a67a238db000ef3f
       - name: Checkout repository
         uses: actions/checkout@v7
+      - name: Start perf sampler
+        run: |
+          mkdir -p /tmp/perf
+          sudo nohup python3 .github/perf/sampler.py /tmp/perf/samples.jsonl 5 > /tmp/perf/sampler.log 2>&1 < /dev/null &
+          PERF_GH=1 nohup bash .github/perf/clusterpoll.sh /tmp/perf/cluster > /tmp/perf/cp.log 2>&1 < /dev/null &
+          nproc; lscpu | grep -E 'Model name|Hypervisor'; free -g
       - name: Install k3d
         run: |
           for i in {1..5}; do
@@ -194,6 +200,12 @@ jobs:
         with:
           name: kubernetes-logs-${{ matrix.browser }}
           path: kubernetes_logs/
+      - name: Upload perf samples
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: perf-samples
+          path: /tmp/perf/
       - name: Delete k3d cluster
         if: always()
         run: k3d cluster delete --all || true
