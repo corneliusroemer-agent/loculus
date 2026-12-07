@@ -93,12 +93,19 @@ jobs:
           ./deploy.py --verbose cluster --bind-all
       - name: Deploy with Helm
         run: |
+          # Rootless Docker: pods cannot reach ports published on the rootless namespace IP that
+          # `hostname -I` returns, so the agentbox runner passes the host's own IP instead.
+          host_args=(--use-localhost-ip)
+          if [[ -n "${AGENTBOX_HOST_IP:-}" ]]; then
+            printf 'localHost: %s\n' "$AGENTBOX_HOST_IP" > "$RUNNER_TEMP/localhost-values.yaml"
+            host_args=(--values "$RUNNER_TEMP/localhost-values.yaml")
+          fi
           ./deploy.py --verbose helm \
             --branch ${{ github.ref_name }} \
             --sha ${{ env.sha }} \
             --for-e2e \
             --enablePreprocessing \
-            --use-localhost-ip
+            "${host_args[@]}"
       - uses: actions/setup-node@v7
         with:
           node-version-file: ./integration-tests/.nvmrc
