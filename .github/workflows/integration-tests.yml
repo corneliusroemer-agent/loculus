@@ -51,7 +51,7 @@ jobs:
       contents: read
       checks: read
       actions: read # Required by workflow-telemetry-action
-    runs-on: [self-hosted, agentbox]
+    runs-on: [self-hosted, agentbox-fc]
     strategy:
       fail-fast: false
       matrix:
