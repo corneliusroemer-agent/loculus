@@ -104,6 +104,11 @@ jobs:
             printf 'localHost: %s\n' "$AGENTBOX_HOST_IP" > "$RUNNER_TEMP/localhost-values.yaml"
             host_args=(--values "$RUNNER_TEMP/localhost-values.yaml")
           fi
+          # Browser tests never use west-nile (CLI specs only) or dummy-organism-with-files: skip their
+          # LAPIS, SILO and preprocessing pods.
+          printf 'defaultOrganisms:\n  west-nile:\n    enabled: false\n  dummy-organism-with-files:\n    enabled: false\n' \
+            > "$RUNNER_TEMP/slim-organisms-values.yaml"
+          host_args+=(--values "$RUNNER_TEMP/slim-organisms-values.yaml")
           ./deploy.py --verbose helm \
             --branch ${{ github.ref_name }} \
             --sha ${{ env.sha }} \
