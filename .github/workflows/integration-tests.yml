@@ -97,7 +97,19 @@ jobs:
           # Helm fails with "the server is currently unable to handle the request" until every API
           # group (metrics-server's included) is served; a fast cluster start reaches Helm before that.
           timeout 180 bash -c 'until kubectl api-resources >/dev/null 2>&1; do sleep 3; done'
-          ./deploy.py --verbose cluster --bind-all
+          if ! PYTHONUNBUFFERED=1 timeout 300 ./deploy.py --verbose cluster --bind-all; then
+            echo "::group::cluster diagnostics"
+            kubectl get pods -A -o wide
+            kubectl get events -A --sort-by=.lastTimestamp | tail -40
+            kubectl -n kube-system logs job/helm-install-traefik --tail 40 || true
+            kubectl -n kube-system logs -l app.kubernetes.io/name=traefik --tail 30 || true
+            docker logs k3d-testCluster-server-0 2>&1 | grep -iE 'error|fail|iptables|nftables' | tail -40
+            uname -r; cat /proc/net/ip_tables_names || true
+            for t in raw mangle nat filter; do sudo iptables -t "$t" -S >/dev/null 2>&1 && echo "iptables $t ok" || echo "iptables $t MISSING"; done
+            sudo nft list tables || true
+            echo "::endgroup::"
+            exit 1
+          fi
       - name: Deploy with Helm
         run: |
           # Rootless Docker: pods cannot reach ports published on the rootless namespace IP that
