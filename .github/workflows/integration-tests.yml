@@ -12,6 +12,10 @@ on:
           - chromium
           - firefox
           - cli
+      k3d_cycles:
+        description: 'Only create and delete a k3d cluster this many times (runner check), no tests'
+        required: false
+        default: '0'
   pull_request:
     paths:
       - "backend/**"
@@ -31,7 +35,47 @@ on:
     branches:
       - main
 jobs:
+  k3d-cycles:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.k3d_cycles != '0' }}
+    runs-on: [self-hosted, agentbox-fc]
+    timeout-minutes: 60
+    steps:
+      - name: Install k3d
+        run: |
+          for i in {1..5}; do
+            curl https://raw.githubusercontent.com/k3d-io/k3d/main/install.sh | bash && break || sleep $((i * 2))
+          done
+          k3d version; uname -r
+      - name: Create, check and delete k3d clusters
+        run: |
+          set -u
+          fails=0
+          for c in $(seq "${{ inputs.k3d_cycles }}"); do
+            t0=$SECONDS; r=ok
+            if ! k3d cluster create testCluster --agents 1 -p "0.0.0.0:8080:80@loadbalancer" >/dev/null 2>"$RUNNER_TEMP/create.err"; then
+              r="create failed: $(tail -3 "$RUNNER_TEMP/create.err" | tr '\n' ' ')"
+            fi
+            t_create=$((SECONDS - t0))
+            if [[ $r == ok ]] && ! timeout 180 bash -c 'until kubectl api-resources >/dev/null 2>&1; do sleep 2; done'; then r="API groups not served"; fi
+            t_api=$((SECONDS - t0))
+            if [[ $r == ok ]] && ! timeout 300 bash -c 'until kubectl -n kube-system rollout status deploy/traefik --timeout=5s >/dev/null 2>&1; do sleep 3; done'; then r="Traefik not ready"; fi
+            t_traefik=$((SECONDS - t0))
+            # Traefik answers 404 for an unknown host: the request went loadbalancer -> service -> pod
+            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 http://127.0.0.1:8080/ || true)
+            [[ $r == ok && $code != 404 ]] && r="no route through the load balancer (HTTP $code)"
+            echo "cycle $c: $r; create ${t_create}s, API ${t_api}s, Traefik ready ${t_traefik}s, HTTP $code"
+            if [[ $r != ok ]]; then
+              fails=$((fails + 1))
+              kubectl get pods -A -o wide 2>&1 | tail -20 || true
+              docker ps -a --format '{{.Names}} {{.Status}}' || true
+            fi
+            k3d cluster delete --all >/dev/null 2>&1 || true
+          done
+          echo "failed cycles: $fails of ${{ inputs.k3d_cycles }}"
+          exit $fails
+
   setup:
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.k3d_cycles == '0' }}
     runs-on: ubuntu-latest
     outputs:
       matrix: ${{ steps.set-matrix.outputs.matrix }}
